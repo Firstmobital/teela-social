@@ -9,8 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "gen:types": "supabase gen types typescript --project-id rojobzfyoxxdnbwkdchq --schema social > src/lib/db/database.types.ts",
-    "import:plan": "tsx scripts/import-plan.ts"
+    "gen:types": "supabase gen types typescript --project-id rojobzfyoxxdnbwkdchq --schema social > src/lib/db/database.types.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
