@@ -46,7 +46,8 @@ app's migrations live in the same database's history, so don't run `supabase db 
 
 1. `…_social_base.sql` (applied 2026-12-14): the schema ig-sync writes to (accounts, media, followers_daily, sync_log)
 2. `…_social_app.sql` (applied 2026-12-14): channels (seeded), members, plan_items, key_dates, tracked_tags, settings, ai_runs
-3. `…_social_ig_sync_cron.sql` (not applied yet): schedules ig-sync every 6h. **First** store the service role key in Vault:
+3. `…_social_ig_sync_cron.sql` (applied 2026-12-14): schedules ig-sync every 6h at :07 (`ig-sync-every-6h`). It reads
+   the service role key from Vault at run time and **does nothing until that secret exists**. Create it once:
    `select vault.create_secret('<service role key>', 'social_ig_sync_key');`
 
 After applying, regenerate types: `npm run gen:types`.

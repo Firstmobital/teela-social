@@ -2,9 +2,11 @@
 -- The brief assumed job 'ig-sync-every-6h' existed; on 2026-12-14 cron.job was empty.
 --
 -- ig-sync is deployed with verify_jwt = true, so the call needs a key. It is
--- read from Vault at run time (never stored in this file). Before applying, create it once:
+-- read from Vault at run time (never stored in this file). Create it once:
 --   select vault.create_secret('<service role key>', 'social_ig_sync_key');
 -- (Supabase dashboard → Project Settings → API → service_role.)
+-- Until that secret exists the job does nothing (no call is made), so it is
+-- safe to apply first and add the secret afterwards.
 
 select cron.unschedule('ig-sync-every-6h')
 where exists (select 1 from cron.job where jobname = 'ig-sync-every-6h');
@@ -17,10 +19,12 @@ select cron.schedule(
     url     := 'https://rojobzfyoxxdnbwkdchq.supabase.co/functions/v1/ig-sync',
     headers := jsonb_build_object(
       'Content-Type',  'application/json',
-      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'social_ig_sync_key')
+      'Authorization', 'Bearer ' || s.decrypted_secret
     ),
     body    := '{}'::jsonb,
     timeout_milliseconds := 150000
-  );
+  )
+  from vault.decrypted_secrets s
+  where s.name = 'social_ig_sync_key';
   $job$
 );
