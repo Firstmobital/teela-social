@@ -7,12 +7,14 @@ const ITEM_COLS = `id, title, channel, format, pillar, stage,
   post_date::text as post_date, film_date::text as film_date, notes, research,
   brief, hooks, hook, script, caption, shots, media_id, updated_at`;
 
-export async function loadItems(channel: string): Promise<Item[]> {
+export async function loadItems(channel: string, onlyId?: string): Promise<Item[]> {
   const sql = db();
   const ch = channel === "all" ? null : channel;
+  const id = onlyId ?? null;
   const rows = await sql<(Omit<Item, "updated_at"> & { updated_at: Date })[]>`
     select ${sql.unsafe(ITEM_COLS)} from social.plan_items
     where (${ch}::text is null or channel = ${ch})
+      and (${id}::uuid is null or id = ${id}::uuid)
     order by post_date nulls last, created_at`;
   return rows.map((r) => ({
     ...r,

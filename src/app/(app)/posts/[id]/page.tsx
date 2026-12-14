@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireMember } from "@/lib/auth";
+import { requireMember, can } from "@/lib/auth";
 import { getChannels } from "@/lib/channels";
 import { loadPostWithChannel } from "@/lib/queries/posts";
 import { checkCaption } from "@/lib/caption";
@@ -8,6 +8,7 @@ import { engagement, formatOf, known, median, n } from "@/lib/metrics";
 import { showDate, showDateTime } from "@/lib/time";
 import { Card } from "@/components/overview/bits";
 import { RankingChart } from "@/components/audit/ranking-chart";
+import { AiAudit } from "@/components/audit/ai-audit";
 
 export const metadata = { title: "post audit · teela social" };
 
@@ -20,7 +21,7 @@ const METRICS = [
 ] as const;
 
 export default async function Audit({ params }: { params: Promise<{ id: string }> }) {
-  await requireMember("viewer");
+  const viewer = await requireMember("viewer");
   const { id } = await params;
   const [{ post, siblings }, channels] = await Promise.all([loadPostWithChannel(decodeURIComponent(id)), getChannels()]);
   if (!post) notFound();
@@ -161,8 +162,7 @@ export default async function Audit({ params }: { params: Promise<{ id: string }
           )}
         </Card>
         <Card title="ai audit">
-          <p className="text-sm text-ink-3">the &ldquo;audit this post&rdquo; button arrives with the ai step.</p>
-          <button disabled className="mt-3 cursor-not-allowed rounded-md border border-line px-3 py-1.5 text-sm text-ink-3">audit this post</button>
+          <AiAudit mediaId={post.id} canEdit={can(viewer, "editor")} />
         </Card>
       </div>
     </div>

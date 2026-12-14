@@ -6,7 +6,8 @@ import { updateItem } from "@/app/(app)/planner/actions";
 import type { Ch, Item } from "./types";
 import { useSaver, SavedLabel } from "./use-saver";
 import { ChannelDot, input } from "./fields";
-import { AiSlot } from "./ai-slot";
+import { useAi } from "@/components/ai/use-ai";
+import { AiOutput } from "@/components/ai/result";
 
 export function Research({ items, channels, canEdit }: { items: Item[]; channels: Ch[]; canEdit: boolean }) {
   const list = items.filter((i) => i.stage === "research");
@@ -24,6 +25,17 @@ function ResearchCard({ item, ch, canEdit }: { item: Item; ch?: Ch; canEdit: boo
   const { save, flush, state } = useSaver(item.id, item.updated_at);
   const [pending, start] = useTransition();
   const router = useRouter();
+  const ai = useAi();
+  const runResearch = async () => {
+    await flush();
+    const r = await ai.run({ kind: "research", itemId: item.id });
+    if (!r?.text) return;
+    // append, never overwrite what's already there
+    const next = (text.trim() ? text.trimEnd() + "\n\n" : "") + "— claude, " + new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }).toLowerCase() + " (ideas, not facts) —\n" + r.text.trim();
+    setText(next);
+    save({ research: next });
+    ai.reset();
+  };
   return (
     <section className="rounded-xl border border-line bg-surface-2 p-4">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -55,7 +67,14 @@ function ResearchCard({ item, ch, canEdit }: { item: Item; ch?: Ch; canEdit: boo
           />
           <SavedLabel state={state} />
         </div>
-        <AiSlot label="research this" hint="appends angles, hooks, what to borrow and what to avoid. arrives with the ai step." />
+        <div className="rounded-xl border border-line p-3">
+          {canEdit ? (
+            <button disabled={ai.status === "running"} onClick={runResearch}
+              className="rounded-md border border-line px-3 py-1 text-sm hover:bg-surface-3 disabled:opacity-50">✦ research this</button>
+          ) : <p className="text-xs text-ink-3">ai needs editor access.</p>}
+          <p className="mt-1.5 text-xs text-ink-3">appends angles, hooks, what to borrow and what to avoid to the notes.</p>
+          <AiOutput status={ai.status} text={ai.text} error={ai.error} note={ai.note} onStop={ai.stop} />
+        </div>
       </div>
     </section>
   );

@@ -8,6 +8,7 @@ import type { Stage } from "@/lib/db/types";
 import { STAGE_COLOR, type Brief, type Ch, type Item, type Shot } from "./types";
 import { useSaver, SavedLabel } from "./use-saver";
 import { ChannelDot, input } from "./fields";
+import { ClaudePanel } from "./claude-panel";
 
 const STEPS = ["brief", "hook", "script", "caption", "shots"] as const;
 type Step = (typeof STEPS)[number];
@@ -46,13 +47,6 @@ export function Develop({ items, channels, canEdit, selected }: { items: Item[];
         })}
       </nav>
       {current && <Editor key={current.id} item={current} ch={chan(current.channel)} canEdit={canEdit} />}
-      <aside className="rounded-xl border border-dashed border-line p-4 max-xl:hidden">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-ink-3">claude</p>
-        <div className="mt-2 flex gap-1 text-sm">
-          {["write", "improve", "repurpose"].map((t) => <span key={t} className="rounded-md px-2 py-1 text-ink-3">{t}</span>)}
-        </div>
-        <p className="mt-3 text-xs text-ink-3">draft hooks, script, caption and shots, sharpen and tighten, repurpose to carousel / reel / linkedin. arrives with the ai step.</p>
-      </aside>
     </div>
   );
 }
@@ -84,6 +78,7 @@ function Editor({ item, ch, canEdit }: { item: Item; ch?: Ch; canEdit: boolean }
   const next: Partial<Record<Stage, Stage>> = { research: "develop", develop: "film", film: "edit", edit: "scheduled" };
 
   return (
+    <>
     <section className="min-w-0 rounded-xl border border-line bg-surface-2 p-5">
       <div className="mb-1 flex items-start justify-between gap-3">
         <input className="w-full bg-transparent font-serif text-3xl outline-none" value={v.title} disabled={ro} aria-label="title"
@@ -203,5 +198,7 @@ function Editor({ item, ch, canEdit }: { item: Item; ch?: Ch; canEdit: boolean }
         </div>
       )}
     </section>
+    <ClaudePanel item={v} canEdit={canEdit} beforeRun={flush} set={set} />
+    </>
   );
 }

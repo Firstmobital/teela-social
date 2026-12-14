@@ -26,6 +26,7 @@ Next.js 15 (App Router, server components + server actions) · Tailwind 4 · Sup
 | `SUPABASE_SERVICE_ROLE_KEY` | **server** | inviting members (auth admin) and "run sync now" |
 | `ANTHROPIC_API_KEY` | **server** | AI features |
 | `ANTHROPIC_MODEL` | server | default `claude-sonnet-5-5` |
+| `ANTHROPIC_EFFORT` | server | `low` / `medium` (default) / `high`: thinking depth vs speed and cost |
 | `AI_RATE_LIMIT_PER_HOUR` | server | default 30 per user |
 | `NEXT_PUBLIC_SITE_URL` | public | deployed URL, used for the magic-link redirect |
 
@@ -70,6 +71,23 @@ and `role` `editor` / `viewer`.
 3. Supabase → Authentication → URL configuration: add `https://<your-domain>/auth/callback` to the redirect URLs
    and set the site URL.
 4. Deploy.
+
+## AI
+
+- One route, `POST /api/ai` (`src/app/api/ai/route.ts`), editor role and up. Tasks live in `src/lib/ai/tasks.ts`:
+  hooks, script, caption, shots, sharpen hook, tighten script, fix caption, repurpose (carousel / reel / linkedin),
+  research, 5 ideas, timely angles, post audit.
+- Every call gets the brand system prompt (`src/lib/ai/brand.ts`), the channel's 6 best posts by reach, and the
+  item's brief / research / hook / script / caption (or the post and its channel medians for audits).
+- Text tasks stream. JSON tasks (hooks, shots, ideas, angles) use structured output and are validated with zod
+  before anything is saved.
+- **Rate limit:** `AI_RATE_LIMIT_PER_HOUR` (default 30) per user, counted from `social.ai_runs`. Every call is logged
+  there with its input and output, including failures.
+- **Refusal fallback:** on `claude-sonnet-5-5` the request opts into Anthropic's server-side fallback
+  (`fallbacks: "default"`), so a safety-classifier decline is retried on a fallback model in the same call instead of
+  failing. Remove it in `route.ts` (`FALLBACK_OK`) if you'd rather the call just fail.
+- Results are ideas: nothing the model writes is published automatically, and the prompt forbids invented facts,
+  prices, awards and dates (it leaves `[placeholders]` instead).
 
 ## Instagram sync
 

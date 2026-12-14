@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createItem, deleteItem, updateItem } from "@/app/(app)/planner/actions";
 import type { Ch, Item } from "./types";
 import { ChannelDot, input, pillarOptions } from "./fields";
-import { AiSlot } from "./ai-slot";
+import { AiIdeas } from "./ai-ideas";
 
 export function Ideas({ items, channels, canEdit, defaultChannel }: { items: Item[]; channels: Ch[]; canEdit: boolean; defaultChannel: string }) {
   const ideas = items.filter((i) => i.stage === "idea");
@@ -74,7 +74,7 @@ export function Ideas({ items, channels, canEdit, defaultChannel }: { items: Ite
           </ul>
         )}
       </div>
-      <AiSlot label="give me 5 ideas" hint="pick a pillar, channel and a hint; claude suggests five you can add here. arrives with the ai step." />
+      {canEdit ? <AiIdeas channels={channels} defaultChannel={defaultChannel} /> : <div />}
     </div>
   );
 }
