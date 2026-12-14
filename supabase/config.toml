@@ -1,0 +1,6 @@
+# Only what this repo deploys. Do not run `supabase db push` from here without
+# reading README → Migrations: the database is shared with the resort ops app.
+project_id = "rojobzfyoxxdnbwkdchq"
+
+[functions.ig-sync]
+verify_jwt = true
