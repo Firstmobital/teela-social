@@ -3,9 +3,6 @@
 Private social media command center for teela and its sub-brands (behind teela, rait, the founder's linkedin).
 Next.js 15 (App Router, server components + server actions) · Tailwind 4 · Supabase (Auth + Postgres) · Anthropic API · Vercel.
 
-> Lives in `teela-social/` of the `teela-resort` repo for now, self-contained. To move it to its own repo:
-> `git subtree split --prefix teela-social -b teela-social` and push that branch to the new repo.
-
 ## How data access works
 
 - The database is **shared with the resort operations app**, which owns the `public` schema. This app never reads,
@@ -66,10 +63,11 @@ and `role` `editor` / `viewer`.
 
 ## Deploy to Vercel
 
-1. New project → import the repo. If it's still in `teela-resort`, set **Root Directory** to `teela-social`.
-2. Framework preset: Next.js. Add the env vars above (Production + Preview).
-3. Supabase → Authentication → URL configuration: add `https://<your-domain>/auth/callback` to the redirect URLs
-   and set the site URL.
+1. New project → import `firstmobital/teela-social`. Framework preset: Next.js (detected), root directory: default.
+2. Add the env vars above (Production + Preview). Mark `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` and
+   `ANTHROPIC_API_KEY` as Sensitive.
+3. Supabase → Authentication → URL configuration: set the site URL to the production domain and add
+   `https://<your-domain>/**` and `https://teela-social-*.vercel.app/**` (previews) to the redirect URLs.
 4. Deploy.
 
 ## AI
