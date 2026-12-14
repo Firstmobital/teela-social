@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db/sql";
 import { supabaseAuth } from "@/lib/supabase/server";
+import { headers } from "next/headers";
 
 export type LoginState = { status: "idle" | "sent" | "no-access" | "error"; message?: string };
 
@@ -18,7 +19,11 @@ export async function sendMagicLink(_prev: LoginState, form: FormData): Promise<
   if (rows.length === 0) return { status: "no-access" };
 
   const supa = await supabaseAuth();
-  const site = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  // explicit site url wins; otherwise come back to wherever this was requested from (preview urls differ)
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? (host?.startsWith("localhost") ? "http" : "https");
+  const site = process.env.NEXT_PUBLIC_SITE_URL || (host ? `${proto}://${host}` : "http://localhost:3000");
   const { error } = await supa.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: `${site}/auth/callback`, shouldCreateUser: true },
