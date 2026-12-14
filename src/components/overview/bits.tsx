@@ -10,14 +10,14 @@ export function Card({ title, children, className = "" }: { title?: string; chil
   );
 }
 
-export function Kpi({ label, value, change, sub }: { label: string; value: string; change: number | null; sub?: React.ReactNode }) {
+export function Kpi({ label, value, change, sub, noCompare }: { label: string; value: string; change: number | null; sub?: React.ReactNode; noCompare?: string }) {
   return (
     <Card>
       <p className="text-[11px] uppercase tracking-[0.18em] text-ink-3">{label}</p>
       <p className="mt-2 font-serif text-4xl leading-none tabular">{value}</p>
       <p className="mt-2 text-xs tabular">
         {change == null ? (
-          <span className="text-ink-3">no previous period to compare</span>
+          <span className="text-ink-3">{noCompare ?? "no previous period to compare"}</span>
         ) : (
           <>
             <span className={change > 0 ? "text-good" : change < 0 ? "text-bad" : "text-ink-3"}>

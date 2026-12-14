@@ -61,6 +61,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
   }
 
   const insight = insightSentence(o);
+  const noCompare = p.posts.length && !o.prevInsightsReliable
+    ? `previous ${range} days lack insights (instagram keeps them ~90 days)`
+    : undefined;
   const fmtSplit = (Object.entries(c.formats) as [PostFormat, number][]).filter(([, v]) => v > 0).map(([k, v]) => `${v} ${k}${v === 1 ? "" : "s"}`).join(" · ");
   const seriesIds = active ? [active.id] : channels.map((x) => x.id);
   const series = seriesIds.map((id) => ({ id, label: chan(id).label, color: chan(id).color }));
@@ -96,8 +99,8 @@ export default async function Overview({ searchParams }: { searchParams: Promise
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Kpi label="reach" value={n(c.reach)} change={delta(c.reach, p.posts.length ? p.reach : null)} />
-        <Kpi label="avg engagement / post" value={n(c.avgEngagement)} change={delta(c.avgEngagement, p.avgEngagement)} sub="likes + comments + saves + shares" />
+        <Kpi label="reach" value={n(c.reach)} change={o.prevInsightsReliable ? delta(c.reach, p.reach) : null} noCompare={noCompare} />
+        <Kpi label="avg engagement / post" value={n(c.avgEngagement)} change={o.prevInsightsReliable ? delta(c.avgEngagement, p.avgEngagement) : null} noCompare={noCompare} sub="likes + comments + saves + shares" />
         <Kpi label="comments" value={n(c.comments)} change={delta(c.comments, p.posts.length ? p.comments : null)} />
         <Kpi label="posts" value={n(c.posts.length)} change={delta(c.posts.length, p.posts.length || null)} sub={fmtSplit} />
       </div>
@@ -164,7 +167,9 @@ export default async function Overview({ searchParams }: { searchParams: Promise
             <Highlight label="most commented" post={mostCommented} metric={mostCommented ? `${n(mostCommented.comments)} comments` : null} chan={chan} />
             <div>
               <p className="text-[11px] uppercase tracking-[0.18em] text-ink-3">strongest format</p>
-              {o.strongest ? (
+              {o.strongest == null && o.formats.length > 0 ? (
+                <p className="mt-2 text-sm text-ink-3">too few posts per format to call it in this range.</p>
+              ) : o.strongest ? (
                 <>
                   <p className="mt-2 font-serif text-3xl">{o.strongest.format}s</p>
                   <p className="mt-1 text-xs text-ink-3 tabular">

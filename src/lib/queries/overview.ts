@@ -49,17 +49,20 @@ function formatStats(posts: MediaWithChannel[]): FormatStat[] {
 
 export async function loadOverview(range: Range, channel: string) {
   const end = today();
-  const curStartDay = addDays(end, -(range - 1));
-  const prevStartDay = addDays(curStartDay, -range);
-  const curStart = istDayStart(curStartDay);
-  const consistencyStartDay = addDays(end, -27);
-
-  // one fetch covers current + previous period + the 28-day consistency window
-  const earliest = istDayStart(prevStartDay < consistencyStartDay ? prevStartDay : consistencyStartDay);
+  const earliest = istDayStart(addDays(end, -Math.max(2 * range - 1, 27)));
   const [all, settingsRows] = await Promise.all([
     loadMedia({ since: earliest, channel }),
     db()<{ weekly_target: number }[]>`select weekly_target from social.settings limit 1`,
   ]);
+  return computeOverview(all, range, settingsRows[0]?.weekly_target ?? 5, end);
+}
+
+/** Pure: everything Overview shows, from posts (newest first) covering at least 2×range and 28 days. */
+export function computeOverview(all: MediaWithChannel[], range: Range, weeklyTarget: number, end: string) {
+  const curStartDay = addDays(end, -(range - 1));
+  const prevStartDay = addDays(curStartDay, -range);
+  const curStart = istDayStart(curStartDay);
+  const consistencyStartDay = addDays(end, -27);
 
   const feed = all; // stories included: they are posts on the account too
   const cur = feed.filter((p) => new Date(p.ts) >= curStart);
@@ -83,7 +86,6 @@ export async function loadOverview(range: Range, channel: string) {
   });
 
   // consistency: feed posts in the last 28 days vs weekly target × 4
-  const weeklyTarget = settingsRows[0]?.weekly_target ?? 5;
   const last28 = feed.filter((p) => istDay(p.ts) >= consistencyStartDay && formatOf(p) !== "story").length;
 
   // formats
@@ -92,7 +94,9 @@ export async function loadOverview(range: Range, channel: string) {
   const reel = fmts.find((f) => f.format === "reel");
   const carouselVsReel =
     carousel?.avgReach && reel?.avgReach && carousel.posts >= 2 && reel.posts >= 2 ? carousel.avgReach / reel.avgReach : null;
-  const strongest = [...fmts].filter((f) => f.posts >= 2 && f.avgReach != null).sort((a, b) => b.avgReach! - a.avgReach!)[0] ?? null;
+  // only name a winner when it has ≥2 posts AND no thinner format beats it (one viral post shouldn't be outvoted by two weak ones, or vice versa)
+  const ranked = [...fmts].filter((f) => f.avgReach != null).sort((a, b) => b.avgReach! - a.avgReach!);
+  const strongest = ranked[0] && ranked[0].posts >= 2 ? ranked[0] : null;
 
   // per-channel median reach → "vs typical" in the top table
   const medianByChannel: Record<string, number | null> = {};
@@ -103,9 +107,16 @@ export async function loadOverview(range: Range, channel: string) {
   const topPost = [...withReach].sort((a, b) => b.reach! - a.reach!)[0] ?? null;
   const mostCommented = [...cur].sort((a, b) => (b.comments ?? 0) - (a.comments ?? 0))[0] ?? null;
 
+  // instagram only returns insights for posts < 90 days old at sync time, so an older
+  // previous period can be missing reach/saves/shares. Only compare those when coverage is good.
+  const prevCoverage = prev.length ? prev.filter((p) => p.reach != null).length / prev.length : 0;
+  const prevInsightsReliable = prev.length > 0 && prevCoverage >= 0.8;
+
   return {
     range,
     window: { start: curStartDay, end },
+    prevInsightsReliable,
+    prevCoverage,
     current,
     previous,
     byDay,
@@ -120,4 +131,4 @@ export async function loadOverview(range: Range, channel: string) {
   };
 }
 
-export type Overview = Awaited<ReturnType<typeof loadOverview>>;
+export type Overview = ReturnType<typeof computeOverview>;
