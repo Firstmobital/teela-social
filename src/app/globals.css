@@ -103,7 +103,8 @@ td.r,th.r{text-align:right}
 
 /* ---------- audit ---------- */
 .crumb{font-size:13px;color:var(--mute);margin-bottom:10px}
-.crumb button,.crumb a{min-height:30px;padding:0 8px}
+.crumb button{min-height:30px;padding:0 8px}
+.crumb a{color:inherit;text-decoration:none}
 .audit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px}
 @media(max-width:900px){.audit{grid-template-columns:minmax(0,1fr)}}
 .ahead{display:flex;gap:14px;align-items:start;margin-bottom:14px}
