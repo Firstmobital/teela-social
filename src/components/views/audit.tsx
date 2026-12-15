@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { CTA_RE } from "@/lib/caption";
-import { useAi } from "@/components/ai/use-ai";
 import { type Acc, type LivePost, accOf, fN, medOf, sd, sdy, stime, Thumb } from "@/components/ui/kit";
 
 function capChecks(c: string): [string, string, boolean][] {
@@ -21,10 +20,9 @@ function capChecks(c: string): [string, string, boolean][] {
   ];
 }
 
-export function Audit({ post: p, siblings: xs, accs, canEdit }: { post: LivePost; siblings: LivePost[]; accs: Acc[]; canEdit: boolean }) {
+export function Audit({ post: p, siblings: xs, accs }: { post: LivePost; siblings: LivePost[]; accs: Acc[] }) {
   const m = medOf(xs, p.acct);
   const ck = capChecks(p.caption), bad = ck.filter((c) => !c[2]).length;
-  const ai = useAi();
   const svgRef = useRef<SVGSVGElement>(null);
   const [W, setW] = useState(500);
   useEffect(() => {
@@ -90,15 +88,6 @@ export function Audit({ post: p, siblings: xs, accs, canEdit }: { post: LivePost
               <b>{fN(p.eng)}</b> this post · <b>{fN(m.eng)}</b> typical · <b style={{ color: r >= 1 ? "#5f9e8a" : "var(--rust)" }}>{r >= 1 ? "↑ " + r.toFixed(1) + "×" : "↓ " + Math.round((1 - r) * 100) + "%"}</b><br />
               <span className="muted">{better === 0 ? "your best post in the loaded history." : `${better} of your other ${xs.length - 1} loaded posts got more engagement.`}</span>
             </p>
-          </div>
-          <div className="card">
-            <div className="vh" style={{ marginBottom: 8 }}>
-              <h3 style={{ margin: 0 }}>claude&apos;s read</h3>
-              <button className="ai" disabled={!canEdit || ai.status === "running"} title={canEdit ? undefined : "needs editor access"} onClick={() => void ai.run({ kind: "audit_post", mediaId: p.id })}>audit this post</button>
-            </div>
-            <div className={`aiout${ai.status === "idle" ? " muted" : ""}`}>
-              {ai.status === "idle" ? "a short read on why this worked or didn't, and what to do next time." : ai.error ? ai.error : ai.text || (ai.note ?? "reading the post…")}
-            </div>
           </div>
           <div className="card">
             <h3>similar posts</h3>

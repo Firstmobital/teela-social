@@ -2,89 +2,111 @@
 
 import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { createItem, updateItem } from "@/app/(app)/planner/actions";
+import { assignItem, createItem } from "@/app/(app)/planner/actions";
 import type { Item } from "@/components/planner/types";
-import { useAi } from "@/components/ai/use-ai";
-import { type Acc, accOf, FMT, PIL, useToast } from "@/components/ui/kit";
+import { type Acc, accOf, FMT, FMTC, todayS, useToast } from "@/components/ui/kit";
 import { ItemDialog, type Draft } from "./item-dialog";
 
-type Idea = { title: string; format: string; pillar: string; why: string };
+/** Guess the format from an instagram link. */
+export function fmtFromLink(url: string): Item["format"] {
+  if (/instagram\.com\/(reels?|tv)\//i.test(url)) return "reel";
+  if (/instagram\.com\/stories\//i.test(url)) return "story";
+  if (/instagram\.com\/p\//i.test(url)) return "carousel";
+  return null;
+}
+const shortLink = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\?.*$/, "").replace(/\/$/, "");
+const firstOfNextMonth = () => { const d = new Date(todayS() + "T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + 1, 1); return d.toISOString().slice(0, 10); };
 
 export function Ideas({ plan, accs, cur, canEdit }: { plan: Item[]; accs: Acc[]; cur: string; canEdit: boolean }) {
   const q = (useSearchParams().get("q") ?? "").trim().toLowerCase();
+  const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [pil, setPil] = useState<string>(PIL[0]);
   const [acc, setAcc] = useState(cur === "all" ? accs[0]?.id ?? "teela" : cur);
-  const [hint, setHint] = useState("");
-  const [added, setAdded] = useState<Set<number>>(new Set());
-  const ai = useAi<{ ideas: Idea[] }>();
+  const [fmt, setFmt] = useState<string>("");
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
   const toast = useToast();
-  let xs = plan.filter((p) => p.stage === "idea" && (cur === "all" || p.channel === cur));
-  if (q) xs = xs.filter((p) => p.title.toLowerCase().includes(q));
+
+  let xs = plan.filter((p) => p.stage === "idea" && !p.post_date && (cur === "all" || p.channel === cur));
+  if (q) xs = xs.filter((p) => (p.title + " " + (p.brief?.link ?? "") + " " + (p.notes ?? "")).toLowerCase().includes(q));
   xs = [...xs].sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+  const guessed = fmtFromLink(link.trim());
+
+  const add = (e: React.FormEvent) => {
+    e.preventDefault();
+    const url = link.trim();
+    if (url && !/^https?:\/\/\S+$/i.test(url)) return toast("paste the full link, starting with https://");
+    if (!url && !title.trim()) return toast("paste a link or type an idea");
+    const f = (fmt || guessed || "carousel") as NonNullable<Item["format"]>;
+    start(async () => {
+      const r = await createItem({
+        title: title.trim() || (url ? `${f} idea · ${shortLink(url).split("/").pop()}` : "untitled"),
+        channel: acc, format: f, stage: "idea", link: url || undefined,
+      });
+      if (!r.ok) return toast(r.error);
+      setLink(""); setTitle(""); setFmt("");
+      toast("added to ideas");
+      router.refresh();
+    });
+  };
 
   return (
     <section>
-      <div className="vh"><div><h1>ideas</h1><p>dump everything here. move the good ones into research.</p></div></div>
-      <div className="two">
-        <div>
-          {canEdit && (
-            <form className="qa" onSubmit={(e) => {
-              e.preventDefault();
-              const t = title.trim();
-              if (!t) return;
-              setTitle("");
-              start(async () => {
-                const r = await createItem({ title: t, channel: cur === "all" ? "teela" : cur, format: "carousel", pillar: "luna", stage: "idea" });
-                if (r.ok) router.refresh(); else toast(r.error);
-              });
-            }}>
-              <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="new idea…" aria-label="new idea" />
-              <button className="pri" disabled={pending}>add</button>
-            </form>
-          )}
-          <div className="il">
-            {xs.length ? xs.map((p) => (
-              <div key={p.id} className="ii">
-                <div className="t" onClick={() => setDraft(p)}>
-                  <b>{p.title}</b>
-                  <small><span className="dot" style={{ background: accOf(accs, p.channel).c }} /> {accOf(accs, p.channel).name} · {p.format ?? "—"} · {p.pillar ?? "—"}</small>
-                </div>
-                {canEdit && <button onClick={() => start(async () => { await updateItem(p.id, { stage: "research" }); toast("moved to research"); router.refresh(); })}>research →</button>}
-              </div>
-            )) : <p className="empty">no ideas parked.</p>}
+      <div className="vh"><div><h1>ideas</h1><p>saw a reel you liked? paste the link here, then put it on the calendar when you&apos;re ready.</p></div></div>
+      {canEdit && (
+        <form className="card" onSubmit={add} style={{ display: "grid", gap: 8, marginBottom: 16 }}>
+          <div className="qa" style={{ margin: 0 }}>
+            <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="paste an instagram link (reel or post)" aria-label="instagram link" inputMode="url" autoFocus />
+            <button className="pri" disabled={pending}>{pending ? "adding…" : "add idea"}</button>
           </div>
-        </div>
-        <div className="dark" style={{ opacity: canEdit ? 1 : 0.5 }}>
-          <h3>stuck? five ideas</h3>
-          <p>built from your best-performing captions, in the teela voice.</p>
-          <div className="row">
-            <select value={pil} onChange={(e) => setPil(e.target.value)} aria-label="pillar">{PIL.map((x) => <option key={x}>{x}</option>)}</select>
-            <select value={acc} onChange={(e) => setAcc(e.target.value)} aria-label="account">{accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          <div className="inline">
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="what's the idea? (optional)" aria-label="idea title" />
+            <select value={acc} onChange={(e) => setAcc(e.target.value)} aria-label="account" style={{ flex: "0 0 auto" }}>
+              {accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            </select>
+            <select value={fmt} onChange={(e) => setFmt(e.target.value)} aria-label="format" style={{ flex: "0 0 auto" }}>
+              <option value="">{guessed ? `${guessed} (from link)` : "format"}</option>
+              {FMT.map((f) => <option key={f}>{f}</option>)}
+            </select>
           </div>
-          <input value={hint} onChange={(e) => setHint(e.target.value)} placeholder="lean into… (winter, nye, anniversary)" aria-label="hint" style={{ marginBottom: 8 }} />
-          <button className="ai" style={{ width: "100%" }} disabled={!canEdit || ai.status === "running"}
-            onClick={() => { setAdded(new Set()); void ai.run({ kind: "ideas", params: { channel: acc, pillar: pil, hint: hint.trim() || undefined } }); }}>
-            {ai.status === "running" ? "thinking…" : "give me ideas"}
-          </button>
-          <div>
-            {ai.error && <p style={{ marginTop: 8 }}>{ai.error}</p>}
-            {ai.data?.ideas?.map((x, i) => (
-              <div key={i} className="sug">
-                <b>{x.title}</b><em>{x.format} · {x.pillar}</em>{x.why}<br />
-                <button disabled={added.has(i)} onClick={() => start(async () => {
-                  const r = await createItem({ title: x.title, channel: acc, pillar: (PIL as string[]).includes(x.pillar) ? (x.pillar as Item["pillar"]) : (pil as Item["pillar"]), format: (FMT as string[]).includes(x.format) ? (x.format as Item["format"]) : "carousel", stage: "idea" });
-                  if (r.ok) { setAdded((s) => new Set(s).add(i)); router.refresh(); } else toast(r.error);
-                })}>{added.has(i) ? "added" : "add to ideas"}</button>
-              </div>
-            ))}
-          </div>
-        </div>
+        </form>
+      )}
+      <div className="plats">
+        {xs.length ? xs.map((p) => <IdeaCard key={p.id} p={p} accs={accs} canEdit={canEdit} onOpen={() => setDraft(p)} />)
+          : <p className="empty">{q ? "no ideas match." : "no ideas yet. paste a link above."}</p>}
       </div>
       <ItemDialog draft={draft} accs={accs} canEdit={canEdit} onClose={() => setDraft(null)} />
     </section>
   );
 }
+
+function IdeaCard({ p, accs, canEdit, onOpen }: { p: Item; accs: Acc[]; canEdit: boolean; onOpen: () => void }) {
+    const [pending, start] = useTransition();
+    const router = useRouter();
+    const toast = useToast();
+    const [date, setDate] = useState(firstOfNextMonth());
+    const c = FMTC[p.format ?? "carousel"];
+    const url = p.brief?.link;
+    return (
+      <div className="card" style={{ display: "grid", gap: 8, borderLeft: `4px solid ${c}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "start" }}>
+          <b onClick={onOpen} style={{ cursor: "pointer", fontWeight: 600, lineHeight: 1.3 }}>{p.title}</b>
+          <span className="pill" style={{ background: `color-mix(in srgb,${c} 30%,var(--card))` }}>{p.format ?? "—"}</span>
+        </div>
+        <small className="muted"><span className="dot" style={{ background: accOf(accs, p.channel).c }} /> {accOf(accs, p.channel).name}{p.notes ? " · " + p.notes.slice(0, 60) : ""}</small>
+        {url ? (
+          <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)", fontSize: 14, overflowWrap: "anywhere" }}>open ↗ <span className="muted">{shortLink(url)}</span></a>
+        ) : <small className="muted">no link</small>}
+        {canEdit && (
+          <div className="inline" style={{ marginTop: 4 }}>
+            <input type="date" value={date} min={todayS()} onChange={(e) => setDate(e.target.value)} aria-label={`date for ${p.title}`} style={{ flex: "1 1 140px", minHeight: 38 }} />
+            <button className="pri" disabled={pending || !date}
+              onClick={() => start(async () => { const r = await assignItem(p.id, date); if (r.ok) { toast("added to the calendar"); router.refresh(); } else toast(r.error); })}>
+              add to calendar
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }

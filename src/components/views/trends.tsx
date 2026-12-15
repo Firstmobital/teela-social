@@ -3,16 +3,11 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addTag, removeTag } from "@/app/(app)/trends/actions";
-import { createItem, updateItem } from "@/app/(app)/planner/actions";
-import type { Item } from "@/components/planner/types";
-import { useAi } from "@/components/ai/use-ai";
 import { tokens, hashtags } from "@/lib/words";
-import { type LivePost, FMT, fN, useToast } from "@/components/ui/kit";
+import { type LivePost, fN, useToast } from "@/components/ui/kit";
 
-type Angle = { title: string; why_now: string; format: string; channel: string };
-
-export function Trends({ posts, cur, tags, canEdit, channels }: {
-  posts: LivePost[]; cur: string; tags: { id: string; tag: string }[]; canEdit: boolean; channels: string[];
+export function Trends({ posts, cur, tags, canEdit }: {
+  posts: LivePost[]; cur: string; tags: { id: string; tag: string }[]; canEdit: boolean;
 }) {
   const P = posts.filter((p) => cur === "all" || p.acct === cur);
   const m: Record<string, number[]> = {};
@@ -22,18 +17,15 @@ export function Trends({ posts, cur, tags, canEdit, channels }: {
   const mx = Math.max(...rows.map((r) => r.a), 1);
 
   const [tagIn, setTagIn] = useState("");
-  const [added, setAdded] = useState<Set<number>>(new Set());
   const [pending, start] = useTransition();
   const router = useRouter();
   const toast = useToast();
-  const ai = useAi<{ angles: Angle[] }>();
-  const chan = cur === "all" ? "teela" : cur;
 
   return (
     <section>
-      <div className="vh"><div><h1>trends &amp; angles</h1><p>what your own audience responds to, the hashtags you&apos;re watching, and timely angles to try.</p></div></div>
-      <div className="two">
-        <div style={{ display: "grid", gap: 16, alignContent: "start" }}>
+      <div className="vh"><div><h1>trends &amp; angles</h1><p>what your own audience responds to, and the hashtags you&apos;re watching.</p></div></div>
+      <div className="two" style={{ alignItems: "start" }}>
+        <div style={{ display: "contents" }}>
           <div className="card">
             <h3>words that pull engagement</h3>
             <p className="muted" style={{ fontSize: 13, margin: "-4px 0 12px" }}>themes from your own captions, ranked by average engagement on posts that use them.</p>
@@ -73,30 +65,6 @@ export function Trends({ posts, cur, tags, canEdit, channels }: {
               </form>
             )}
             <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>shows how your own posts did when they used each tag. instagram doesn&apos;t share hashtag volumes through this connection.</p>
-          </div>
-        </div>
-        <div className="dark" style={{ opacity: canEdit ? 1 : 0.5 }}>
-          <h3>timely angles</h3>
-          <p>claude suggests angles for the next two weeks from your dates, the season and what&apos;s worked for you. ideas only, not live trend data.</p>
-          <button className="ai" style={{ width: "100%" }} disabled={!canEdit || ai.status === "running"}
-            onClick={() => { setAdded(new Set()); void ai.run({ kind: "angles", params: { channel: chan } }); }}>
-            {ai.status === "running" ? "thinking…" : "suggest angles"}
-          </button>
-          <div>
-            {ai.error && <p style={{ marginTop: 8 }}>{ai.error}</p>}
-            {ai.data?.angles?.map((x, i) => (
-              <div key={i} className="sug">
-                <b>{x.title}</b><em>{x.format}</em>{x.why_now}<br />
-                <button disabled={added.has(i)} onClick={() => start(async () => {
-                  const r = await createItem({
-                    title: x.title, channel: channels.includes(x.channel) ? x.channel : chan,
-                    format: (FMT as string[]).includes(x.format) ? (x.format as Item["format"]) : "carousel", stage: "idea",
-                  });
-                  if (r.ok) { if (x.why_now) await updateItem(r.id, { notes: x.why_now }); setAdded((s) => new Set(s).add(i)); router.refresh(); }
-                  else toast(r.error);
-                })}>{added.has(i) ? "added" : "add to ideas"}</button>
-              </div>
-            ))}
           </div>
         </div>
       </div>

@@ -12,7 +12,6 @@
     "gen:types": "supabase gen types typescript --project-id rojobzfyoxxdnbwkdchq --schema social > src/lib/db/database.types.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.20.0",
     "next": "^15.5.29",
     "postgres": "^3.4.11",
     "react": "^19.3.1",

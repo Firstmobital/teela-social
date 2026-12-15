@@ -1,7 +1,7 @@
 # teela social
 
 Private social media command center for teela and its sub-brands (behind teela, rait, the founder's linkedin).
-Next.js 15 (App Router, server components + server actions) · Tailwind 4 · Supabase (Auth + Postgres) · Anthropic API · Vercel.
+Next.js 15 (App Router, server components + server actions) · plain CSS (ported from the prototype) · Supabase Postgres · Vercel.
 
 ## How data access works
 
@@ -24,10 +24,6 @@ Next.js 15 (App Router, server components + server actions) · Tailwind 4 · Sup
 | `NEXT_PUBLIC_SUPABASE_URL` | public | `https://rojobzfyoxxdnbwkdchq.supabase.co` (used to call ig-sync) |
 | `SUPABASE_DB_URL` | **server** | Supavisor **transaction** pooler URL, port 6543 (dashboard → Connect) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **server** | only for "run sync now" when the Vault key isn't set |
-| `ANTHROPIC_API_KEY` | **server** | AI features |
-| `ANTHROPIC_MODEL` | server | default `claude-sonnet-5-5` |
-| `ANTHROPIC_EFFORT` | server | `low` / `medium` (default) / `high`: thinking depth vs speed and cost |
-| `AI_RATE_LIMIT_PER_HOUR` | server | default 30 per user |
 
 Never prefix a server variable with `NEXT_PUBLIC_`.
 
@@ -63,26 +59,19 @@ role and initial password, and can reset passwords there; everyone should change
 ## Deploy to Vercel
 
 1. New project → import `firstmobital/teela-social`. Framework preset: Next.js (detected), root directory: default.
-2. Add the env vars above (Production + Preview). Mark `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` and
-   `ANTHROPIC_API_KEY` as Sensitive.
+2. Add the env vars above (Production + Preview). Mark `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_DB_URL` as Sensitive.
 3. Deploy.
 
-## AI
+## Content planning flow
 
-- One route, `POST /api/ai` (`src/app/api/ai/route.ts`), editor role and up. Tasks live in `src/lib/ai/tasks.ts`:
-  hooks, script, caption, shots, sharpen hook, tighten script, fix caption, repurpose (carousel / reel / linkedin),
-  research, 5 ideas, timely angles, post audit.
-- Every call gets the brand system prompt (`src/lib/ai/brand.ts`), the channel's 6 best posts by reach, and the
-  item's brief / research / hook / script / caption (or the post and its channel medians for audits).
-- Text tasks stream. JSON tasks (hooks, shots, ideas, angles) use structured output and are validated with zod
-  before anything is saved.
-- **Rate limit:** `AI_RATE_LIMIT_PER_HOUR` (default 30) per user, counted from `social.ai_runs`. Every call is logged
-  there with its input and output, including failures.
-- **Refusal fallback:** on `claude-sonnet-5-5` the request opts into Anthropic's server-side fallback
-  (`fallbacks: "default"`), so a safety-classifier decline is retried on a fallback model in the same call instead of
-  failing. Remove it in `route.ts` (`FALLBACK_OK`) if you'd rather the call just fail.
-- Results are ideas: nothing the model writes is published automatically, and the prompt forbids invented facts,
-  prices, awards and dates (it leaves `[placeholders]` instead).
+1. **Ideas:** paste the link of an instagram reel/post you liked (title optional, format guessed from the link).
+   Each idea keeps its link (`plan_items.brief.link`) with an *open ↗* button.
+2. **Add to calendar:** pick a date on the idea card; it moves to develop on that day.
+3. **Calendar:** month dropdown, drag chips between days, colours by format (posted = green).
+   The **not posted** box lists past-dated items that didn't go out: move them (any date, or *next month*),
+   mark them posted (e.g. stories, which instagram doesn't keep for the sync), or send them back to ideas.
+
+There is no AI in the app (removed 2026-12-15). `social.ai_runs` is left in place, unused.
 
 ## Instagram sync
 

@@ -2,7 +2,7 @@
 import type { Format, Pillar, Stage } from "@/lib/db/types";
 
 export type Shot = { text: string; done: boolean };
-export type Brief = { goal?: string; audience?: string; notes?: string };
+export type Brief = { goal?: string; audience?: string; notes?: string; link?: string };
 
 export type Item = {
   id: string;

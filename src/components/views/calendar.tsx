@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { linkMedia, updateItem } from "@/app/(app)/planner/actions";
+import { assignItem, linkMedia, updateItem } from "@/app/(app)/planner/actions";
 import type { Item, LinkSuggestion } from "@/components/planner/types";
 import type { Stage } from "@/lib/db/types";
 import { type Acc, type LivePost, accOf, addDaysS, FMT, FMTC, parse, POSTED_C, sd, ST, STC, todayS, useToast } from "@/components/ui/kit";
@@ -14,6 +14,13 @@ const WD = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 const dow = (s: string) => (new Date(s + "T00:00:00Z").getUTCDay() + 6) % 7;
 const monthLabel = (ym: string) => new Date(ym + "-15T00:00:00Z").toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "UTC" });
 const shiftMonth = (ym: string, n: number) => { const d = new Date(ym + "-01T00:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); };
+/** Same day next month (clamped to the month's last day). */
+const sameDayNextMonth = (ds: string, from: string) => {
+  const base = ds > from ? ds : from;
+  const ym = shiftMonth(base.slice(0, 7), 1), day = Number(base.slice(8));
+  const last = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
+  return `${ym}-${String(Math.min(day, last)).padStart(2, "0")}`;
+};
 
 export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId }: {
   plan: Item[]; posts: LivePost[]; accs: Acc[]; cur: string; canEdit: boolean; suggestions: LinkSuggestion[]; openId: string | null;
@@ -61,6 +68,9 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
   ];
 
   const open = (p: Item) => setDraft(p);
+  const notPosted = plan
+    .filter((p) => p.post_date && p.post_date < t && p.stage !== "posted" && !p.media_id && (cur === "all" || p.channel === cur))
+    .sort((a, b) => (a.post_date ?? "").localeCompare(b.post_date ?? ""));
   const newOn = (ds: string) => canEdit && setDraft({ post_date: ds, stage: "develop", channel: cur === "all" ? "teela" : cur, format: "carousel", pillar: "luna" });
   // colour by format; anything posted turns green
   const chip = (p: Item) => {
@@ -104,6 +114,16 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
         </div>
       )}
 
+      {notPosted.length > 0 && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="vh" style={{ marginBottom: 8 }}>
+            <h3 style={{ fontSize: 20, margin: 0 }}>not posted</h3>
+            <span className="muted" style={{ fontSize: 13 }}>{notPosted.length} from past days · move them, or mark posted if they went up</span>
+          </div>
+          {notPosted.map((p) => <NotPostedRow key={p.id} p={p} today={t} canEdit={canEdit} onOpen={() => open(p)} />)}
+        </div>
+      )}
+
       <div className="ctrl">
         <div className="seg">
           {([["cal", "calendar"], ["pipe", "pipeline"], ["list", "list"]] as [Mode, string][]).map(([m, l]) => (
@@ -128,7 +148,14 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
               <h2>{monthLabel(month)}</h2>
               <button onClick={() => setMonth(shiftMonth(month, 1))} aria-label="next month">›</button>
             </div>
-            <button onClick={() => setMonth(t.slice(0, 7))}>today</button>
+            <div style={{ display: "flex", gap: 8 }}>
+              <select value={month} onChange={(e) => setMonth(e.target.value)} aria-label="month" style={{ width: "auto", minHeight: 36 }}>
+                {Array.from({ length: 19 }, (_, i) => shiftMonth(t.slice(0, 7), i - 6)).concat(month).filter((m, i, a) => a.indexOf(m) === i).sort().map((m) => (
+                  <option key={m} value={m}>{monthLabel(m)}</option>
+                ))}
+              </select>
+              <button onClick={() => setMonth(t.slice(0, 7))}>today</button>
+            </div>
           </div>
           <div className="grid">
             {WD.map((d) => <div key={d} className="dh">{d}</div>)}
@@ -212,5 +239,37 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
 
       <ItemDialog draft={draft} accs={accs} canEdit={canEdit} onClose={() => setDraft(null)} />
     </section>
+  );
+}
+
+function NotPostedRow({ p, today, canEdit, onOpen }: { p: Item; today: string; canEdit: boolean; onOpen: () => void }) {
+  const [date, setDate] = useState(today);
+  const [pending, start] = useTransition();
+  const router = useRouter();
+  const toast = useToast();
+  const run = (fn: () => Promise<{ ok: boolean; error?: string }>, msg: string) =>
+    start(async () => { const r = await fn(); if (r.ok) { toast(msg); router.refresh(); } else toast(r.error ?? "failed"); });
+  const next = sameDayNextMonth(p.post_date!, today);
+  const c = FMTC[p.format ?? "carousel"];
+  return (
+    <div className="setrow">
+      <span style={{ display: "flex", gap: 8, alignItems: "center", flex: "1 1 260px" }}>
+        <span className="dot" style={{ background: c }} />
+        <span>
+          <b onClick={onOpen} style={{ cursor: "pointer", fontWeight: 500 }}>{p.title}</b><br />
+          <small className="muted">{p.format ?? "—"} · was {sd(parse(p.post_date!))}</small>
+          {p.brief?.link && <> · <a href={p.brief.link} target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)", fontSize: 12.5 }}>open ↗</a></>}
+        </span>
+      </span>
+      {canEdit && (
+        <span className="acts">
+          <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} aria-label={`new date for ${p.title}`} style={{ minHeight: 36 }} />
+          <button disabled={pending || !date} onClick={() => run(() => assignItem(p.id, date), `moved to ${sd(parse(date))}`)}>move</button>
+          <button disabled={pending} onClick={() => run(() => assignItem(p.id, next), `moved to ${sd(parse(next))}`)}>next month</button>
+          <button disabled={pending} onClick={() => run(() => updateItem(p.id, { stage: "posted" }), "marked posted")}>mark posted</button>
+          <button className="linkbtn" disabled={pending} onClick={() => run(() => updateItem(p.id, { post_date: null, stage: "idea" }), "back in ideas")}>back to ideas</button>
+        </span>
+      )}
+    </div>
   );
 }

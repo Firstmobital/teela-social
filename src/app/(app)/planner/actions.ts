@@ -11,6 +11,8 @@ type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable();
 const text = (max: number) => z.string().max(max).nullable();
 const Shot = z.object({ text: z.string().max(500), done: z.boolean() });
+// reference link (an instagram post/reel you liked): http(s) only
+const Link = z.string().trim().max(500).refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "links must start with https://");
 
 const Patch = z
   .object({
@@ -23,7 +25,7 @@ const Patch = z
     film_date: day,
     notes: text(20000),
     research: text(50000),
-    brief: z.object({ goal: z.string().max(2000).optional(), audience: z.string().max(2000).optional(), notes: z.string().max(5000).optional() }),
+    brief: z.object({ goal: z.string().max(2000).optional(), audience: z.string().max(2000).optional(), notes: z.string().max(5000).optional(), link: Link.optional() }),
     hooks: z.array(z.string().max(500)).max(50),
     hook: text(1000),
     script: text(20000),
@@ -46,7 +48,8 @@ function friendly(e: unknown) {
 export async function updateItem(id: string, patch: PlanPatch): Promise<Result<{ updated_at: string }>> {
   await requireMember("editor");
   const parsed = Patch.safeParse(patch);
-  if (!z.string().uuid().safeParse(id).success || !parsed.success) return { ok: false, error: "invalid change" };
+  if (!z.string().uuid().safeParse(id).success || !parsed.success)
+    return { ok: false, error: parsed.success ? "invalid item" : parsed.error.issues[0]?.message === "links must start with https://" ? "links must start with https://" : "invalid change" };
   const sql = db();
   const p = parsed.data as Record<string, unknown>;
   const keys = Object.keys(p);
@@ -74,17 +77,20 @@ const New = z.object({
   pillar: z.enum(PILLARS as [string, ...string[]]).nullable().optional(),
   stage: z.enum(STAGES as [string, ...string[]]).optional(),
   post_date: day.optional(),
+  link: Link.optional(),
+  notes: z.string().max(20000).nullable().optional(),
 });
 
 export async function createItem(input: z.infer<typeof New>): Promise<Result<{ id: string }>> {
   const v = await requireMember("editor");
   const parsed = New.safeParse(input);
-  if (!parsed.success) return { ok: false, error: "needs a title and a channel" };
+  if (!parsed.success) return { ok: false, error: parsed.error.issues.find((i) => i.path[0] === "link") ? "links must start with https://" : "needs a title and a channel" };
   const d = parsed.data;
+  const brief = db().json(d.link ? { link: d.link } : {});
   try {
     const rows = await db()<{ id: string }[]>`
-      insert into social.plan_items (title, channel, format, pillar, stage, post_date, created_by)
-      values (${d.title}, ${d.channel}, ${d.format ?? null}, ${d.pillar ?? null}, ${d.stage ?? "idea"}, ${d.post_date ?? null}, ${v.userId})
+      insert into social.plan_items (title, channel, format, pillar, stage, post_date, notes, brief, created_by)
+      values (${d.title}, ${d.channel}, ${d.format ?? null}, ${d.pillar ?? null}, ${d.stage ?? "idea"}, ${d.post_date ?? null}, ${d.notes ?? null}, ${brief}, ${v.userId})
       returning id`;
     revalidatePath("/", "layout");
     return { ok: true, id: rows[0].id };
@@ -126,6 +132,19 @@ export async function unlinkMedia(itemId: string): Promise<Result> {
     update social.plan_items set media_id = null, stage = 'develop'
     where id = ${itemId} and media_id is not null returning id`;
   if (!rows.length) return { ok: false, error: "it isn't linked" };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** Put an item on the calendar on a given day (from ideas or the "not posted" list). */
+export async function assignItem(id: string, date: string): Promise<Result> {
+  await requireMember("editor");
+  if (!z.string().uuid().safeParse(id).success || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "pick a date" };
+  const rows = await db()`
+    update social.plan_items set post_date = ${date}::date,
+      stage = case when stage in ('idea', 'research') then 'develop' else stage end
+    where id = ${id} returning id`;
+  if (!rows.length) return { ok: false, error: "item not found" };
   revalidatePath("/", "layout");
   return { ok: true };
 }

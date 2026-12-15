@@ -36,20 +36,23 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
     film_date: v.film_date || null,
     notes: v.notes || null,
   });
+  const link = (v.brief?.link ?? "").trim();
+  const linkOk = !link || /^https?:\/\/\S+$/i.test(link);
 
   const save = (then?: (id: string) => void) =>
     start(async () => {
+      if (!linkOk) return toast("links must start with https://");
       const f = fields();
       if (isNew) {
-        const r = await createItem({ title: f.title, channel: f.channel, format: f.format, pillar: f.pillar, stage: f.stage, post_date: f.post_date });
+        const r = await createItem({ title: f.title, channel: f.channel, format: f.format, pillar: f.pillar, stage: f.stage, post_date: f.post_date, notes: f.notes, link: link || undefined });
         if (!r.ok) return toast(r.error);
-        if (f.film_date || f.notes) await updateItem(r.id, { film_date: f.film_date, notes: f.notes });
+        if (f.film_date) await updateItem(r.id, { film_date: f.film_date });
         ref.current?.close();
         toast("saved");
         router.refresh();
         then?.(r.id);
       } else {
-        const r = await updateItem(v.id!, f);
+        const r = await updateItem(v.id!, { ...f, brief: { ...(v.brief as object ?? {}), link } });
         if (!r.ok) return toast(r.error);
         ref.current?.close();
         toast("saved");
@@ -75,6 +78,14 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
           <label>post date<input type="date" value={v.post_date ?? ""} onChange={(e) => set("post_date", e.target.value)} disabled={!canEdit} /></label>
           <label>film day<input type="date" value={v.film_date ?? ""} onChange={(e) => set("film_date", e.target.value)} disabled={!canEdit} /></label>
         </div>
+        <label>instagram link
+          <span style={{ display: "flex", gap: 8 }}>
+            <input type="url" inputMode="url" placeholder="https://www.instagram.com/reel/…" value={v.brief?.link ?? ""} disabled={!canEdit}
+              onChange={(e) => setV((x) => ({ ...x, brief: { ...(x.brief ?? {}), link: e.target.value } }))} />
+            {link && linkOk && <a href={link} target="_blank" rel="noopener noreferrer" style={{ alignSelf: "center", color: "var(--rust)", whiteSpace: "nowrap", fontSize: 14 }}>open ↗</a>}
+          </span>
+          {!linkOk && <span className="err" style={{ fontSize: 12.5 }}>links must start with https://</span>}
+        </label>
         <label>notes<textarea style={{ minHeight: 80 }} value={v.notes ?? ""} onChange={(e) => set("notes", e.target.value)} disabled={!canEdit} /></label>
         {v.media_id && (
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
@@ -102,8 +113,10 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
                   const go = (id: string) => router.push(`/develop?item=${id}`);
                   if ((v.stage ?? "idea") === "idea") {
                     start(async () => {
+                      if (!linkOk) return toast("links must start with https://");
                       const f = { ...fields(), stage: "develop" as const };
-                      const r = isNew ? await createItem({ ...f }) : await updateItem(v.id!, f);
+                      const r = isNew ? await createItem({ ...f, link: link || undefined })
+                        : await updateItem(v.id!, { ...f, brief: { ...(v.brief as object ?? {}), link } });
                       ref.current?.close();
                       router.refresh();
                       if (r.ok) go(isNew ? (r as { id: string }).id : v.id!);
