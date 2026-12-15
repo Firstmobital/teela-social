@@ -156,6 +156,7 @@ export async function POST(req: Request) {
       } catch (e) {
         if (req.signal.aborted) { await finish(out + "\n[cancelled]"); return; }
         const msg =
+          e instanceof Anthropic.APIError && /credit balance/i.test(e.message) ? "the anthropic api account is out of credits. add credits at platform.claude.com → plans & billing, then try again." :
           e instanceof Anthropic.RateLimitError ? "anthropic is rate limiting us. wait a minute." :
           e instanceof Anthropic.AuthenticationError ? "the anthropic api key is invalid." :
           e instanceof Anthropic.BadRequestError ? `request rejected: ${e.message}` :
