@@ -5,18 +5,20 @@ import { useRouter } from "next/navigation";
 import { runReviewNow } from "@/app/(app)/actions";
 import type { WeeklyReview as R } from "@/lib/queries/app-data";
 import { sd, useToast } from "@/components/ui/kit";
+import { AddIdea } from "@/components/ui/add-idea";
 
 type Lens = "stranger" | "pro";
-const UL = ({ items, ordered }: { items: string[]; ordered?: boolean }) => {
+const UL = ({ items, ordered, add }: { items: string[]; ordered?: boolean; add?: string }) => {
   const st = { margin: 0, paddingLeft: 18, color: "#c9c3b6", fontSize: 14, display: "grid", gap: 4 } as const;
-  return ordered ? <ol style={st}>{items.map((t, i) => <li key={i}>{t}</li>)}</ol> : <ul style={st}>{items.map((t, i) => <li key={i}>{t}</li>)}</ul>;
+  const li = (t: string, i: number) => <li key={i}>{t}{add && <AddIdea text={t} source={add} />}</li>;
+  return ordered ? <ol style={st}>{items.map(li)}</ol> : <ul style={st}>{items.map(li)}</ul>;
 };
 const Box = ({ label, c, children }: { label: string; c: string; children: React.ReactNode }) => (
   <div className="sug" style={{ marginTop: 0, borderLeft: `3px solid ${c}` }}><b style={{ marginBottom: 6 }}>{label}</b>{children}</div>
 );
 const GRID = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 12 } as const;
 
-export function WeeklyReview({ review, isOwner }: { review: R | null; isOwner: boolean }) {
+export function WeeklyReview({ review, isOwner, canEdit }: { review: R | null; isOwner: boolean; canEdit: boolean }) {
   const [pending, start] = useTransition();
   const [lens, setLens] = useState<Lens>("stranger");
   const router = useRouter();
@@ -65,7 +67,7 @@ export function WeeklyReview({ review, isOwner }: { review: R | null; isOwner: b
         <div style={GRID}>
           <Box label="what's working" c="#5f9e8a"><UL items={b.working} /></Box>
           <Box label="what's not" c="var(--rust)"><UL items={b.not_working} /></Box>
-          <Box label="work on this week" c="#c9a046"><UL items={b.work_on} ordered /></Box>
+          <Box label="work on this week" c="#c9a046"><UL items={b.work_on} ordered add={canEdit ? `stranger review, week of ${sd(review!.week_start + "T06:30:00Z")}` : undefined} /></Box>
         </div>
         {b.grid && <p style={{ margin: "12px 0 0", fontSize: 13.5, color: "#9aa1b5" }}><b style={{ color: "#c9c3b6" }}>the grid: </b>{b.grid}</p>}
       </>}
@@ -77,7 +79,7 @@ export function WeeklyReview({ review, isOwner }: { review: R | null; isOwner: b
           <Box label="brand & look" c="#7f95c9"><UL items={pro.brand} /></Box>
           <Box label="content strategy" c="#5f9e8a"><UL items={pro.content} /></Box>
           <Box label="post → booking" c="var(--rust)"><UL items={pro.conversion} /></Box>
-          <Box label="priorities this week" c="#c9a046"><UL items={pro.priorities} ordered /></Box>
+          <Box label="priorities this week" c="#c9a046"><UL items={pro.priorities} ordered add={canEdit ? `professional review, week of ${sd(review!.week_start + "T06:30:00Z")}` : undefined} /></Box>
         </div>
       </> : <p style={{ margin: 0, color: "#c9c3b6" }}>the professional view starts with the next review. press review now to get it today.</p>)}
     </div>

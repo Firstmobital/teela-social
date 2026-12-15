@@ -16,8 +16,8 @@ const inRange = (p: LivePost, days: number, offset = 0) => {
 };
 const sum = (a: LivePost[], k: "eng" | "likes" | "comments") => a.reduce((s, p) => s + p[k], 0);
 
-export function Overview({ posts, accs, cur, target: target0, canSetTarget, name, review }: {
-  posts: LivePost[]; accs: Acc[]; cur: string; target: number; canSetTarget: boolean; name: string; review: WeeklyReviewData | null;
+export function Overview({ posts, accs, cur, target: target0, canSetTarget, canEdit, name, review }: {
+  posts: LivePost[]; accs: Acc[]; cur: string; target: number; canSetTarget: boolean; canEdit: boolean; name: string; review: WeeklyReviewData | null;
 }) {
   const [range, setRange] = useState(7);
   const [target, setTarget] = useState(target0);
@@ -166,7 +166,7 @@ export function Overview({ posts, accs, cur, target: target0, canSetTarget, name
         </div>
       </div>
 
-      <div style={{ marginTop: 16 }}><WeeklyReview review={review} isOwner={canSetTarget} /></div>
+      <div style={{ marginTop: 16 }}><WeeklyReview review={review} isOwner={canSetTarget} canEdit={canEdit} /></div>
     </section>
   );
 }

@@ -4,7 +4,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
 // deno-lint-ignore-file no-explicit-any
 
 // ig-ads: 08:00 and 18:00 IST (cron 'ig-ads-twice-daily'). Reads the Teela meta ad account (campaigns today / 7d / 30d,
-// ads 7d, daily spend 30d), asks claude where the money works and where it leaks, writes one row to social.ad_reads.
+// previous 7d, ads 7d, daily spend 30d), asks claude where the money works and where it leaks, writes one row to social.ad_reads.
 // Secrets: ADS_TOKEN (system user token with ads_read; falls back to IG_TOKEN), ANTHROPIC_API_KEY.
 // Optional: ADS_ACCOUNT (default act_1481338936630875 = "Teela New"). Body: {"skip_ai": true} to fetch only.
 
@@ -81,18 +81,23 @@ async function fetchAll() {
     const t = tally.get(a.campaign_id) ?? new Map(); t.set(a.optimization_goal, (t.get(a.optimization_goal) ?? 0) + 1); tally.set(a.campaign_id, t);
   }
   for (const [cid, t] of tally) goalOf.set(cid, [...t].sort((x, y) => y[1] - x[1])[0][0]);
-  const level = async (preset: string) => (await all(`/${ACCT}/insights`, { level: "campaign", date_preset: preset, fields: "campaign_id," + INS }))
+  const level = async (preset: string) => (await all(`/${ACCT}/insights`, {
+    level: "campaign", fields: "campaign_id," + INS, ...(preset.startsWith("{") ? { time_range: preset } : { date_preset: preset }),
+  }))
     .map((r: any) => ({ id: r.campaign_id, ...row(r, byId.get(r.campaign_id)?.objective ?? null, goalOf.get(r.campaign_id) ?? null) }));
-  const [d30, d7, today] = await Promise.all([level("last_30d"), level("last_7d"), level("today")]);
+  // the 7 days before "last_7d" (which ends yesterday), for week-on-week
+  const ist = (n: number) => new Date(Date.now() + 330 * 60e3 - n * 864e5).toISOString().slice(0, 10);
+  const prevRange = JSON.stringify({ since: ist(14), until: ist(8) });
+  const [d30, d7, today, p7] = await Promise.all([level("last_30d"), level("last_7d"), level("today"), level(prevRange)]);
   const ix = (a: any[]) => new Map(a.map((r) => [r.id, r]));
-  const m30 = ix(d30), m7 = ix(d7), mt = ix(today);
+  const m30 = ix(d30), m7 = ix(d7), mt = ix(today), mp = ix(p7);
   const campaigns = camps
-    .filter((c: any) => m30.has(c.id) || c.effective_status === "ACTIVE" || c.effective_status === "WITH_ISSUES")
+    .filter((c: any) => m30.has(c.id) || mp.has(c.id) || c.effective_status === "ACTIVE" || c.effective_status === "WITH_ISSUES")
     .map((c: any) => ({
       id: c.id, name: c.name, status: c.effective_status, objective: c.objective, goal: goalOf.get(c.id) ?? null,
       daily_budget: c.daily_budget ? +c.daily_budget / 100 : null, lifetime_budget: c.lifetime_budget ? +c.lifetime_budget / 100 : null,
       budget_remaining: c.budget_remaining ? +c.budget_remaining / 100 : null, start: c.start_time ?? null, stop: c.stop_time ?? null,
-      d30: m30.get(c.id) ?? null, d7: m7.get(c.id) ?? null, today: mt.get(c.id) ?? null,
+      d30: m30.get(c.id) ?? null, d7: m7.get(c.id) ?? null, prev7: mp.get(c.id) ?? null, today: mt.get(c.id) ?? null,
     }))
     .sort((a: any, b: any) => (b.d30?.spend ?? 0) - (a.d30?.spend ?? 0));
   const adMeta = await all(`/${ACCT}/ads`, { fields: "id,name,effective_status,campaign_id,adset{name,optimization_goal},creative{thumbnail_url,instagram_permalink_url}" });
@@ -132,7 +137,7 @@ const SYSTEM = "you are a senior performance marketer who runs meta ads for bout
 async function analyse(data: any) {
   const slim = {
     account: data.account,
-    campaigns: data.campaigns.map((c: any) => ({ name: c.name, status: c.status, objective: c.objective, optimisation_goal: c.goal, daily_budget: c.daily_budget, lifetime_budget: c.lifetime_budget, today: c.today, last_7d: c.d7, last_30d: c.d30 })),
+    campaigns: data.campaigns.map((c: any) => ({ name: c.name, status: c.status, objective: c.objective, optimisation_goal: c.goal, daily_budget: c.daily_budget, lifetime_budget: c.lifetime_budget, today: c.today, last_7d: c.d7, previous_7d: c.prev7, last_30d: c.d30 })),
     ads_last_7d: data.ads.slice(0, 40).map((a: any) => ({ name: a.name, campaign: a.campaign, adset: a.adset, status: a.status, spend: a.spend, result_type: a.result_type, results: a.results, cost_per_result: a.cost_per_result, ctr: a.ctr, frequency: a.frequency, cpm: a.cpm })),
     daily_spend_last_30d: data.daily.map((d: any) => [d.day, d.spend, d.leads]),
   };
@@ -148,7 +153,7 @@ async function analyse(data: any) {
         JSON.stringify(slim),
         ``,
         `write the read for the team:`,
-        `summary: 2 sentences. how much is going out (today, 7d, 30d), what it is buying, and the one thing that matters most right now.`,
+        `summary: 2 sentences. how much is going out (today, 7d, 30d) and how the last 7 days compare with the 7 before (spend, results, cost per result), what it is buying, and the one thing that matters most right now.`,
         `working: 2–4 lines. campaigns or ads giving good results for the money, with numbers.`,
         `wasting: 2–4 lines. where money goes with little to show (high cost per result, very low ctr, high frequency / fatigue, spend on paused-worthy campaigns), with numbers.`,
         `fix_now: exactly 3 concrete actions for today, most valuable first (pause x, refresh creative on y, fix z).`,

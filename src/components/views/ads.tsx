@@ -3,7 +3,8 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { refreshAdsNow } from "@/app/(app)/ads/actions";
-import type { AdRead, AdRow, Campaign } from "@/lib/queries/ads";
+import type { AdRead, AdRow, Campaign, PastRead } from "@/lib/queries/ads";
+import { AddIdea } from "@/components/ui/add-idea";
 import { fN, sd, stime, useToast } from "@/components/ui/kit";
 
 type P = "today" | "d7" | "d30";
@@ -13,11 +14,20 @@ const pct = (n: number | null | undefined) => (n == null ? "–" : n.toFixed(n <
 const STATUS_C: Record<string, string> = { ACTIVE: "#3fae7a", WITH_ISSUES: "#c9a046", PAUSED: "var(--mute)", CAMPAIGN_PAUSED: "var(--mute)", ADSET_PAUSED: "var(--mute)", DISAPPROVED: "var(--rust)" };
 const status = (s: string | null) => (s ?? "").toLowerCase().replace(/_/g, " ");
 const sum = (rows: (AdRow | null)[], k: keyof AdRow) => rows.reduce((a, r) => a + (Number(r?.[k]) || 0), 0);
+/** change vs the 7 days before, as a small coloured arrow. good = lower is better (cost) or higher is better. */
+function Delta({ now, before, lowerIsBetter = false, money = false }: { now: number | null | undefined; before: number | null | undefined; lowerIsBetter?: boolean; money?: boolean }) {
+  if (now == null || before == null || before === 0) return before == null && now ? <small className="muted"> new</small> : null;
+  const ch = (now - before) / before;
+  if (Math.abs(ch) < 0.03) return <small className="muted"> ≈</small>;
+  const good = lowerIsBetter ? ch < 0 : ch > 0;
+  return <small style={{ color: money ? "var(--mute)" : good ? "#3fae7a" : "var(--rust)", whiteSpace: "nowrap" }}> {ch > 0 ? "↑" : "↓"}{Math.round(Math.abs(ch) * 100)}%</small>;
+}
+
 const COLS: [keyof NonNullable<AdRead["analysis"]>, string, string][] = [
   ["working", "working", "#5f9e8a"], ["wasting", "wasting money", "var(--rust)"], ["fix_now", "fix today", "#c9a046"], ["budget", "next 7 days of budget", "#7f95c9"],
 ];
 
-export function Ads({ read, latestError, isOwner }: { read: AdRead | null; latestError: { at: string; error: string } | null; isOwner: boolean }) {
+export function Ads({ read, latestError, history, isOwner, canEdit }: { read: AdRead | null; latestError: { at: string; error: string } | null; history: PastRead[]; isOwner: boolean; canEdit: boolean }) {
   const [p, setP] = useState<P>("d7");
   const [showAll, setShowAll] = useState(false);
   const [pending, start] = useTransition();
@@ -37,6 +47,9 @@ export function Ads({ read, latestError, isOwner }: { read: AdRead | null; lates
   const live = (d?.campaigns ?? []).filter((c) => ["ACTIVE", "WITH_ISSUES"].includes(c.status));
   const tot = (k: P) => sum((d?.campaigns ?? []).map((c) => c[k]), "spend");
   const leads7 = sum((d?.campaigns ?? []).map((c) => c.d7), "leads");
+  const prevTot = sum((d?.campaigns ?? []).map((c) => c.prev7 ?? null), "spend");
+  const leadsP = sum((d?.campaigns ?? []).map((c) => c.prev7 ?? null), "leads");
+  const hasPrev = (d?.campaigns ?? []).some((c) => c.prev7 !== undefined);
   const mx = Math.max(...(d?.daily ?? []).map((x) => x.spend), 1);
 
   return (
@@ -65,9 +78,9 @@ export function Ads({ read, latestError, isOwner }: { read: AdRead | null; lates
       {d && <>
         <div className="stats">
           <div className="stat">₹ <b>{inr(tot("today"))}</b>spent today</div>
-          <div className="stat">₹ <b>{inr(tot("d7"))}</b>last 7 days</div>
+          <div className="stat">₹ <b>{inr(tot("d7"))}</b>last 7 days<Delta now={tot("d7")} before={prevTot} money /></div>
           <div className="stat">₹ <b>{inr(tot("d30"))}</b>last 30 days</div>
-          <div className="stat">✉ <b>{fN(leads7)}</b>leads in 7 days{leads7 ? ` · ${inr(tot("d7") / leads7)} each` : ""}</div>
+          <div className="stat">✉ <b>{fN(leads7)}</b>leads in 7 days<Delta now={leads7} before={leadsP} />{leads7 ? ` · ${inr(tot("d7") / leads7)} each` : ""}{leads7 && leadsP ? <Delta now={tot("d7") / leads7} before={prevTot / leadsP} lowerIsBetter /> : null}</div>
           <div className={`stat${live.some((c) => c.status === "WITH_ISSUES") ? " warn" : ""}`}>● <b>{live.length}</b>running{live.some((c) => c.status === "WITH_ISSUES") ? ` · ${live.filter((c) => c.status === "WITH_ISSUES").length} with issues` : ""}</div>
         </div>
 
@@ -83,7 +96,7 @@ export function Ads({ read, latestError, isOwner }: { read: AdRead | null; lates
                 <div key={k} className="sug" style={{ marginTop: 0, borderLeft: `3px solid ${c}` }}>
                   <b style={{ marginBottom: 6 }}>{label}</b>
                   {k === "fix_now"
-                    ? <ol style={{ margin: 0, paddingLeft: 18, color: "#c9c3b6", fontSize: 14, display: "grid", gap: 4 }}>{(a[k] as string[]).map((t, i) => <li key={i}>{t}</li>)}</ol>
+                    ? <ol style={{ margin: 0, paddingLeft: 18, color: "#c9c3b6", fontSize: 14, display: "grid", gap: 4 }}>{(a[k] as string[]).map((t, i) => <li key={i}>{t}{canEdit && <AddIdea text={t} source={`ads read, ${sd(read!.at)} ${stime(read!.at)}`} />}</li>)}</ol>
                     : <ul style={{ margin: 0, paddingLeft: 18, color: "#c9c3b6", fontSize: 14, display: "grid", gap: 4 }}>{(a[k] as string[]).map((t, i) => <li key={i}>{t}</li>)}</ul>}
                 </div>
               ))}
@@ -111,6 +124,7 @@ export function Ads({ read, latestError, isOwner }: { read: AdRead | null; lates
           <h3 style={{ margin: 0, fontSize: 22 }}>campaigns</h3>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
             <div className="seg">{(Object.keys(PL) as P[]).map((k) => <button key={k} className={p === k ? "on" : ""} onClick={() => setP(k)}>{PL[k]}</button>)}</div>
+            {p === "d7" && hasPrev && <span className="muted" style={{ fontSize: 12.5 }}>arrows: vs the 7 days before (green = better)</span>}
             <label className="muted" style={{ fontSize: 13, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} style={{ width: "auto", minHeight: 0 }} />show paused with no spend</label>
           </div>
         </div>
@@ -120,15 +134,16 @@ export function Ads({ read, latestError, isOwner }: { read: AdRead | null; lates
             <tbody>
               {camps.length ? camps.map((c: Campaign) => {
                 const r = c[p];
+                const wow = p === "d7" && hasPrev;
                 return (
                   <tr key={c.id}>
                     <td data-l="campaign"><b>{c.name}</b><br /><small className="muted">{c.objective?.replace("OUTCOME_", "").toLowerCase()}</small></td>
                     <td data-l="status"><span className="pill" style={{ color: STATUS_C[c.status] ?? "var(--mute)" }}>{status(c.status)}</span></td>
                     <td data-l="budget" className="r">{c.daily_budget ? inr(c.daily_budget) + "/day" : c.lifetime_budget ? inr(c.lifetime_budget) + " total" : <span className="muted">ad set</span>}</td>
-                    <td data-l="spent" className="r"><b>{inr(r?.spend)}</b></td>
-                    <td data-l="result">{r?.results != null ? <>{fN(r.results)} <small className="muted">{r.result_type}</small></> : <span className="muted">–</span>}</td>
-                    <td data-l="cost each" className="r">{inr(r?.cost_per_result, r?.cost_per_result != null && r.cost_per_result < 10 ? 2 : 0)}</td>
-                    <td data-l="ctr" className="r">{pct(r?.ctr)}</td>
+                    <td data-l="spent" className="r"><b>{inr(r?.spend)}</b>{wow && <Delta now={r?.spend} before={c.prev7?.spend} money />}</td>
+                    <td data-l="result">{r?.results != null ? <>{fN(r.results)} <small className="muted">{r.result_type}</small></> : <span className="muted">–</span>}{wow && <Delta now={r?.results} before={c.prev7?.results} />}</td>
+                    <td data-l="cost each" className="r">{inr(r?.cost_per_result, r?.cost_per_result != null && r.cost_per_result < 10 ? 2 : 0)}{wow && <Delta now={r?.cost_per_result} before={c.prev7?.cost_per_result} lowerIsBetter />}</td>
+                    <td data-l="ctr" className="r">{pct(r?.ctr)}{wow && <Delta now={r?.ctr} before={c.prev7?.ctr} />}</td>
                     <td data-l="frequency" className="r" style={{ color: (r?.frequency ?? 0) > 3 ? "var(--rust)" : undefined }}>{r?.frequency?.toFixed(2) ?? "–"}</td>
                   </tr>
                 );
@@ -159,6 +174,23 @@ export function Ads({ read, latestError, isOwner }: { read: AdRead | null; lates
             </tbody>
           </table>
         </div>
+        {history.length > 1 && (
+          <details className="card" style={{ marginTop: 16 }}>
+            <summary style={{ cursor: "pointer", fontFamily: "var(--serif)", fontSize: 22 }}>past reads <span className="muted" style={{ fontSize: 13, fontFamily: "inherit" }}>· {history.length - 1} earlier, to see whether the fixes worked</span></summary>
+            <div style={{ marginTop: 10 }}>
+              {history.slice(1).map((h) => (
+                <div key={h.at} className="setrow" style={{ display: "block" }}>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "baseline" }}>
+                    <b>{sd(h.at)} · {stime(h.at)}</b>
+                    <small className="muted">7 days: {inr(h.spend7)} spent{h.leads7 ? ` · ${fN(h.leads7)} leads · ${inr((h.spend7 ?? 0) / h.leads7)} each` : ""}</small>
+                  </div>
+                  <p style={{ margin: "4px 0", fontSize: 14 }}>{h.summary}</p>
+                  {h.fix_now.length > 0 && <ol className="muted" style={{ margin: 0, paddingLeft: 18, fontSize: 13, display: "grid", gap: 2 }}>{h.fix_now.map((t, i) => <li key={i}>{t}</li>)}</ol>}
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
         <p className="muted" style={{ fontSize: 12.5, marginTop: 10 }}>&quot;result&quot; follows each campaign&apos;s goal: leads for lead campaigns, landing page views for traffic, reach for awareness. frequency above 3 (red) means the same people keep seeing the ad. meta can&apos;t see bookings, so check which leads actually booked.</p>
       </>}
     </section>

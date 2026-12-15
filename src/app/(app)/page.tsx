@@ -11,5 +11,5 @@ const GREET_NAME = "garvita";
 export default async function Page() {
   const viewer = await requireMember("viewer");
   const [posts, accs, cur, target, review] = await Promise.all([loadLive(180), loadAccs(), getChannelFilter(), loadWeeklyTarget(), loadWeeklyReview()]);
-  return <Overview posts={posts} accs={accs} cur={cur} target={target} canSetTarget={can(viewer, "owner")} name={GREET_NAME} review={review} />;
+  return <Overview posts={posts} accs={accs} cur={cur} target={target} canSetTarget={can(viewer, "owner")} canEdit={can(viewer, "editor")} name={GREET_NAME} review={review} />;
 }
