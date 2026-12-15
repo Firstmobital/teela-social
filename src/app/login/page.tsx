@@ -1,15 +1,13 @@
 import { LoginForm } from "./form";
 
-export const metadata = { title: "sign in · teela social" };
+export const metadata = { title: "sign in · Social command center" };
 
 export default function LoginPage() {
   return (
-    <main className="grid min-h-dvh place-items-center p-6">
-      <div className="w-full max-w-sm space-y-6">
-        <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-ink-3">teela social</p>
-          <h1 className="mt-1 text-2xl font-semibold">sign in</h1>
-        </div>
+    <main className="solo">
+      <div className="card">
+        <div className="brand"><div className="logo">t</div><div><b>teela</b><small className="muted">command center</small></div></div>
+        <h1 style={{ fontSize: 36 }}>sign in</h1>
         <LoginForm />
       </div>
     </main>

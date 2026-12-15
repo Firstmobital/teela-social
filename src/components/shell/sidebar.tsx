@@ -1,54 +1,65 @@
-import Link from "next/link";
-import type { Viewer } from "@/lib/auth";
-import { can } from "@/lib/auth";
-import { getChannelFilter, getChannels } from "@/lib/channels";
-import { upNext } from "@/lib/queries/plan";
-import { showDate, today, addDays } from "@/lib/time";
-import { NavLinks } from "./nav";
-import { ChannelSwitcher } from "./channel-switcher";
+"use client";
 
-export async function Sidebar({ viewer }: { viewer: Viewer }) {
-  const [channels, filter] = await Promise.all([getChannels(), getChannelFilter()]);
-  const next = await upNext(filter);
-  const nav = [
-    { href: "/", label: "overview" },
-    { href: "/platforms", label: "platforms" },
-    { href: "/posts", label: "posts" },
-    { href: "/planner", label: "planner" },
-    { href: "/trends", label: "trends & angles" },
-    ...(can(viewer, "owner") ? [{ href: "/settings", label: "settings" }] : []),
-  ];
-  const chan = (id: string) => channels.find((c) => c.id === id);
-  const when = (d: string) => (d === today() ? "today" : d === addDays(today(), 1) ? "tomorrow" : showDate(d));
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { setChannel } from "@/app/actions";
+import { type Acc, parse, sd } from "@/components/ui/kit";
+
+type Next = { id: string; title: string; channel: string; format: string | null; stage: string; post_date: string } | null;
+
+export function Sidebar({ accs, cur, counts, next, isOwner }: {
+  accs: Acc[]; cur: string; counts: Record<string, number>; next: Next; isOwner: boolean;
+}) {
+  const path = usePathname();
+  const router = useRouter();
+  const [, start] = useTransition();
+  const on = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(href + "/") || (href === "/posts" && path.startsWith("/posts")));
+  const A = ({ href, children, sub, ct }: { href: string; children: React.ReactNode; sub?: boolean; ct?: number }) => (
+    <Link href={href} className={[sub ? "sub" : "", on(href) ? "on" : ""].join(" ").trim() || undefined} aria-current={on(href) ? "page" : undefined}>
+      {children}{ct != null && <span className="ct">{ct}</span>}
+    </Link>
+  );
+  const accName = (id: string) => accs.find((a) => a.id === id)?.name ?? id;
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-6 border-r border-line bg-surface p-4 max-md:hidden">
-      <Link href="/" className="px-3 pt-1 font-serif text-2xl leading-none">teela social</Link>
-      <NavLinks items={nav} />
-      <div>
-        <p className="mb-1 px-3 text-[11px] uppercase tracking-[0.18em] text-ink-3">account</p>
-        <ChannelSwitcher channels={channels.map(({ id, label, color }) => ({ id, label, color }))} value={filter} />
-      </div>
-      <div className="rounded-lg border border-line bg-surface-2 p-3">
-        <p className="text-[11px] uppercase tracking-[0.18em] text-ink-3">up next</p>
+    <aside>
+      <div className="brand"><div className="logo">t</div><div><b>teela</b><small>command center</small></div></div>
+      <select
+        className="acsel"
+        aria-label="account"
+        value={cur}
+        onChange={(e) => start(async () => { await setChannel(e.target.value); router.refresh(); })}
+      >
+        <option value="all">all accounts</option>
+        {accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+      </select>
+      <div className="grp">analytics</div>
+      <A href="/">overview</A>
+      <A href="/platforms">platforms</A>
+      <A href="/posts">posts</A>
+      <div className="grp">strategy · content planner</div>
+      <A href="/ideas" sub ct={counts.idea ?? 0}>ideas</A>
+      <A href="/research" sub ct={counts.research ?? 0}>research</A>
+      <A href="/develop" sub ct={counts.develop ?? 0}>develop</A>
+      <A href="/film" sub ct={counts.film ?? 0}>film</A>
+      <A href="/calendar" sub>calendar</A>
+      <A href="/trends">trends &amp; angles</A>
+      <div className="upnext">
         {next ? (
-          <Link href={`/planner?item=${next.id}`} className="mt-1.5 block">
-            <span className="block text-sm leading-snug text-ink">{next.title}</span>
-            <span className="mt-1 flex items-center gap-1.5 text-xs text-ink-3">
-              <span className="size-1.5 rounded-full" style={{ background: chan(next.channel)?.color }} aria-hidden />
-              {chan(next.channel)?.label ?? next.channel} · {next.format ?? "—"} · {when(next.post_date)}
-            </span>
-          </Link>
+          <>
+            <small>up next · {sd(parse(next.post_date))}</small>
+            <b>{next.title}</b>
+            <small>{accName(next.channel)} · {next.format ?? "—"} · {next.stage}</small>
+            <button style={{ marginTop: 8 }} onClick={() => router.push(`/develop?item=${next.id}`)}>open details</button>
+          </>
         ) : (
-          <p className="mt-1.5 text-sm text-ink-3">nothing dated yet. put something on the calendar.</p>
+          <><small>up next</small><b>nothing dated yet</b></>
         )}
       </div>
-      <div className="mt-auto px-3 text-xs text-ink-3">
-        <p className="truncate">{viewer.email}</p>
-        <p>{viewer.role}</p>
-        <form action="/auth/signout" method="post" className="mt-1">
-          <button className="underline underline-offset-4 hover:text-ink-2">sign out</button>
-        </form>
+      <div className="side-foot">
+        {isOwner ? <Link href="/settings">settings</Link> : <span />}
+        <form action="/auth/signout" method="post"><button>sign out</button></form>
       </div>
     </aside>
   );

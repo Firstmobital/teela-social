@@ -54,29 +54,3 @@ export function useSaver(id: string | null, updatedAt: string | null, delay = 70
 
   return { save, flush, state };
 }
-
-export function SavedLabel({ state }: { state: SaveState }) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => tick((x) => x + 1), 15000);
-    return () => clearInterval(t);
-  }, []);
-  const ago = (iso: string) => {
-    const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
-    if (s < 10) return "just now";
-    if (s < 60) return `${s}s ago`;
-    if (s < 3600) return `${Math.round(s / 60)}m ago`;
-    if (s < 172800) return `${Math.round(s / 3600)}h ago`;
-    return `${Math.round(s / 86400)}d ago`;
-  };
-  const txt =
-    state.status === "saving" ? "saving…" :
-    state.status === "pending" ? "editing…" :
-    state.status === "error" ? `not saved: ${state.error}` :
-    state.at ? `saved ${ago(state.at)}` : "";
-  return (
-    <span className={`text-xs ${state.status === "error" ? "text-bad" : "text-ink-3"}`} aria-live="polite">
-      {txt}
-    </span>
-  );
-}
