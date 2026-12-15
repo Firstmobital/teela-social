@@ -72,3 +72,19 @@ export async function loadShell(channel: string) {
     postCount: posts[0]?.n ?? 0,
   };
 }
+
+export type WeeklyReview = {
+  week_start: string; at: string; model: string | null; error: string | null;
+  body: { first_impression: string; would_i_follow: string; working: string[]; not_working: string[]; work_on: string[]; grid: string; posts_seen?: number } | null;
+};
+/** Latest "as a stranger" review of @teela.in (written mondays by the ig-review function). */
+export async function loadWeeklyReview(): Promise<WeeklyReview | null> {
+  const r = await db()<WeeklyReview[]>`
+    select week_start::text as week_start, created_at as at, model, error, body
+    from social.weekly_reviews order by (body is not null) desc, week_start desc limit 1`;
+  const latest = await db()<{ week_start: string; error: string | null; at: string }[]>`
+    select week_start::text as week_start, error, created_at as at from social.weekly_reviews order by week_start desc limit 1`;
+  // show the newest good review, but surface a newer failure as the error
+  if (r[0]?.body && latest[0] && latest[0].week_start > r[0].week_start && latest[0].error) return { ...r[0], error: latest[0].error };
+  return r[0] ?? null;
+}

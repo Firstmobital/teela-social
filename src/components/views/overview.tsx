@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { WeeklyReview } from "./weekly-review";
+import type { WeeklyReview as WeeklyReviewData } from "@/lib/queries/app-data";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { setWeeklyTarget } from "@/app/(app)/actions";
 import { type Acc, type LivePost, accOf, fN, parse, sd, Thumb, todayS, addDaysS, useToast } from "@/components/ui/kit";
@@ -14,8 +16,8 @@ const inRange = (p: LivePost, days: number, offset = 0) => {
 };
 const sum = (a: LivePost[], k: "eng" | "likes" | "comments") => a.reduce((s, p) => s + p[k], 0);
 
-export function Overview({ posts, accs, cur, target: target0, canSetTarget, name }: {
-  posts: LivePost[]; accs: Acc[]; cur: string; target: number; canSetTarget: boolean; name: string;
+export function Overview({ posts, accs, cur, target: target0, canSetTarget, name, review }: {
+  posts: LivePost[]; accs: Acc[]; cur: string; target: number; canSetTarget: boolean; name: string; review: WeeklyReviewData | null;
 }) {
   const [range, setRange] = useState(7);
   const [target, setTarget] = useState(target0);
@@ -73,6 +75,8 @@ export function Overview({ posts, accs, cur, target: target0, canSetTarget, name
           <option value={7}>last 7 days</option><option value={30}>last 30 days</option><option value={90}>last 90 days</option>
         </select>
       </div>
+
+      <WeeklyReview review={review} isOwner={canSetTarget} />
 
       <div className="banner">
         <div className="ic">↗</div>
