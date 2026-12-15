@@ -46,7 +46,7 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
     const d = (c: Contact) => daysSince(c.last_contacted_on);
     return r.sort((a, b) =>
       sort === "name" ? a.name.localeCompare(b.name)
-        : sort === "tier" ? tierOf(a).localeCompare(tierOf(b)) || a.name.localeCompare(b.name)
+        : sort === "tier" ? (tierOf(a) ? 0 : 1) - (tierOf(b) ? 0 : 1) || tierOf(a).localeCompare(tierOf(b)) || a.name.localeCompare(b.name)
           : sort === "recent" ? (b.last_contacted_on ?? "").localeCompare(a.last_contacted_on ?? "")
             : (d(b) ?? -1) - (d(a) ?? -1));
   }, [K, q, status, tier, view, sort]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,7 +120,7 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
                     {c.handle && <><br /><a href={c.ig_url ?? `https://www.instagram.com/${c.handle.slice(1)}/`} target="_blank" rel="noopener noreferrer" className="muted" style={{ fontSize: 12.5 }}>{c.handle} ↗</a></>}
                   </td>
                   <td data-l={kind === "press" ? "outlet" : "followers"}>
-                    {kind === "press" ? <>{c.outlet}<br /><small className="muted">{c.role}</small></> : <>{c.followers ?? "–"}<br /><small className="muted">{c.tier ?? c.source}</small></>}
+                    {kind === "press" ? <>{c.outlet}<br /><small className="muted">{c.role}</small></> : <>{c.followers ?? "–"}<br /><small className="muted">{c.tier ?? (c.source === "macro" ? "macro list" : c.source)}</small></>}
                     {kind === "press" && c.priority && <><br /><small className="muted">{c.priority}</small></>}
                   </td>
                   <td data-l={kind === "press" ? "beat" : "city"}><small>{kind === "press" ? c.beat : c.city ?? (c.manager ? "manager: " + c.manager : "")}</small></td>
