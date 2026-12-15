@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { linkMedia, updateItem } from "@/app/(app)/planner/actions";
 import type { Item, LinkSuggestion } from "@/components/planner/types";
 import type { Stage } from "@/lib/db/types";
-import { type Acc, type LivePost, accOf, addDaysS, parse, sd, ST, STC, todayS, useToast } from "@/components/ui/kit";
+import { type Acc, type LivePost, accOf, addDaysS, FMT, FMTC, parse, POSTED_C, sd, ST, STC, todayS, useToast } from "@/components/ui/kit";
 import { ItemDialog, type Draft } from "./item-dialog";
 
 type Mode = "cal" | "pipe" | "list";
@@ -30,6 +30,19 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
   const [draft, setDraft] = useState<Draft | null>(() => (openId ? plan.find((p) => p.id === openId) ?? null : null));
   const [dragId, setDragId] = useState<string | null>(null);
   const [overCol, setOverCol] = useState<string | null>(null);
+  const [overDay, setOverDay] = useState<string | null>(null);
+  const [moved, setMoved] = useState<Record<string, string>>({});
+  const dateOf = (p: Item) => moved[p.id] ?? p.post_date;
+  const moveTo = (id: string, ds: string) => {
+    const it = plan.find((x) => x.id === id);
+    if (!it || dateOf(it) === ds) return;
+    setMoved((m) => ({ ...m, [id]: ds }));
+    start(async () => {
+      const r = await updateItem(id, { post_date: ds });
+      if (r.ok) { toast(`moved to ${sd(parse(ds))}`); router.refresh(); }
+      else { toast(r.error); setMoved((m) => { const n = { ...m }; delete n[id]; return n; }); }
+    });
+  };
 
   let P = plan.filter((p) => (!fa || p.channel === fa) && (!fs || p.stage === fs) && (cur === "all" || p.channel === cur));
   if (q) P = P.filter((p) => (p.title + " " + (p.notes ?? "")).toLowerCase().includes(q));
@@ -49,12 +62,20 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
 
   const open = (p: Item) => setDraft(p);
   const newOn = (ds: string) => canEdit && setDraft({ post_date: ds, stage: "develop", channel: cur === "all" ? "teela" : cur, format: "carousel", pillar: "luna" });
-  const chip = (p: Item) => (
-    <div key={p.id} className="ch" title={p.title} onClick={(e) => { e.stopPropagation(); open(p); }}
-      style={{ background: `color-mix(in srgb,${STC[p.stage]} 22%,var(--card))`, borderLeftColor: STC[p.stage] }}>
-      <span>{p.format === "reel" ? "▶ " : ""}{p.title}</span>
-    </div>
-  );
+  // colour by format; anything posted turns green
+  const chip = (p: Item) => {
+    const posted = p.stage === "posted" || !!p.media_id;
+    const c = posted ? POSTED_C : FMTC[p.format ?? "carousel"];
+    return (
+      <div key={p.id} className="ch fmt" title={`${p.title} · ${p.format ?? "—"} · ${p.stage}${canEdit ? " · drag to move" : ""}`} onClick={(e) => { e.stopPropagation(); open(p); }}
+        draggable={canEdit}
+        onDragStart={(e) => { e.stopPropagation(); e.dataTransfer.setData("text/plain", p.id); e.dataTransfer.effectAllowed = "move"; setDragId(p.id); }}
+        onDragEnd={() => { setDragId(null); setOverDay(null); }}
+        style={{ ["--c" as string]: c, borderLeftColor: c, opacity: dragId === p.id ? 0.4 : 1 }}>
+        <span>{posted ? "✓ " : p.format === "reel" ? "▶ " : ""}{p.title}</span>
+      </div>
+    );
+  };
 
   // month grid (monday-start, stops after the 5th week if the 6th is all next month)
   const first = month + "-01";
@@ -66,7 +87,7 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
   return (
     <section>
       <div className="vh">
-        <div><h1>content calendar</h1><p>plan, schedule and track everything. posted instagram content shows up on its own.</p></div>
+        <div><h1>content calendar</h1><p>plan, schedule and track everything. posted instagram content shows up on its own. drag a post to move it to another day.</p></div>
         {canEdit && <button className="pri" onClick={() => setDraft({ stage: "develop", post_date: t, channel: cur === "all" ? "teela" : cur, format: "carousel", pillar: "luna" })}>+ new post</button>}
       </div>
       <div className="stats">{stats.map(([i, n, l, w]) => <div key={l} className={`stat${w ? " warn" : ""}`}>{i} <b>{n}</b>{l}</div>)}</div>
@@ -113,15 +134,18 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
             {WD.map((d) => <div key={d} className="dh">{d}</div>)}
             {cells.map((ds) => {
               const items = [
-                ...P.filter((p) => p.post_date === ds).map(chip),
+                ...P.filter((p) => dateOf(p) === ds).map(chip),
                 ...L.filter((p) => p.ds === ds).map((p) => (
-                  <Link key={p.id} href={`/posts/${p.id}`} className="ch live" title={p.title} onClick={(e) => e.stopPropagation()} style={{ borderLeftColor: accOf(accs, p.acct).c }}>
+                  <Link key={p.id} href={`/posts/${p.id}`} className="ch fmt" title={`${p.title} · live on instagram`} onClick={(e) => e.stopPropagation()} style={{ ["--c" as string]: POSTED_C, borderLeftColor: POSTED_C }}>
                     <span>✓ {p.title}</span>
                   </Link>
                 )),
               ];
               return (
-                <div key={ds} className={`cell${ds.startsWith(month) ? "" : " out"}${ds === t ? " now" : ""}`} onClick={() => newOn(ds)}>
+                <div key={ds} className={`cell${ds.startsWith(month) ? "" : " out"}${ds === t ? " now" : ""}${overDay === ds && dragId ? " drop" : ""}`} onClick={() => newOn(ds)}
+                  onDragOver={(e) => { if (canEdit && dragId) { e.preventDefault(); e.dataTransfer.dropEffect = "move"; if (overDay !== ds) setOverDay(ds); } }}
+                  onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOverDay((d) => (d === ds ? null : d)); }}
+                  onDrop={(e) => { e.preventDefault(); const id = e.dataTransfer.getData("text/plain"); setDragId(null); setOverDay(null); if (id) moveTo(id, ds); }}>
                   <span className="n">{Number(ds.slice(8))}</span>
                   {items.slice(0, 3)}
                   {items.length > 3 && <div className="more">+{items.length - 3} more</div>}
@@ -130,8 +154,8 @@ export function Calendar({ plan, posts, accs, cur, canEdit, suggestions, openId 
             })}
           </div>
           <div className="legend">
-            {ST.map((s) => <span key={s}><i style={{ background: STC[s] }} />{s}</span>)}
-            <span><i style={{ background: "var(--soft)", border: "1px solid var(--line)" }} />✓ live on instagram</span>
+            {FMT.map((f) => <span key={f}><i style={{ background: FMTC[f] }} />{f}</span>)}
+            <span><i style={{ background: POSTED_C }} />✓ posted / live on instagram</span>
           </div>
         </div>
       )}

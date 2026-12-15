@@ -11,6 +11,12 @@ export const STC: Record<Stage, string> = {
   idea: "#a6a29a", research: "#7f95c9", develop: "#c9a046", film: "#e47a45", edit: "#b07ac0", scheduled: "#5f9e8a", posted: "#4a5674",
 };
 
+/** Calendar chip colours by format; anything posted is green. Checked for colour-blind separation on the dark surface. */
+export const FMTC: Record<Format, string> = {
+  carousel: "#e47a45", reel: "#4f86f0", static: "#f0d264", story: "#f6b7d2", "text post": "#a6a29a",
+};
+export const POSTED_C = "#3fae7a";
+
 /** An account in the switcher: an IG channel or a manual one (linkedin). */
 export type Acc = { id: string; name: string; c: string; ig: boolean; followers: number | null };
 

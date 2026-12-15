@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createItem, deleteItem, updateItem } from "@/app/(app)/planner/actions";
+import { createItem, deleteItem, unlinkMedia, updateItem } from "@/app/(app)/planner/actions";
 import type { Item } from "@/components/planner/types";
 import { type Acc, FMT, PIL, ST, useToast } from "@/components/ui/kit";
 
@@ -76,7 +76,16 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
           <label>film day<input type="date" value={v.film_date ?? ""} onChange={(e) => set("film_date", e.target.value)} disabled={!canEdit} /></label>
         </div>
         <label>notes<textarea style={{ minHeight: 80 }} value={v.notes ?? ""} onChange={(e) => set("notes", e.target.value)} disabled={!canEdit} /></label>
-        {v.media_id && <p className="muted" style={{ fontSize: 13, margin: 0 }}>linked to a live post · <a href={`/posts/${v.media_id}`} style={{ color: "var(--rust)" }}>audit</a></p>}
+        {v.media_id && (
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>
+            linked to a live post · <a href={`/posts/${v.media_id}`} style={{ color: "var(--rust)" }}>audit</a>
+            {canEdit && (
+              <> · <button type="button" className="linkbtn" disabled={pending}
+                onClick={() => start(async () => { const r = await unlinkMedia(v.id!); if (r.ok) { setV((x) => ({ ...x, media_id: null, stage: "develop" })); toast("unlinked · back in develop"); router.refresh(); } else toast(r.error); })}>
+                wrong post? unlink</button></>
+            )}
+          </p>
+        )}
         <div className="da">
           <button type="button" style={{ visibility: isNew || !canEdit ? "hidden" : "visible" }} disabled={pending}
             onClick={() => {

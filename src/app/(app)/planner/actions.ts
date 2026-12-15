@@ -117,3 +117,15 @@ export async function linkMedia(itemId: string, mediaId: string): Promise<Result
     return { ok: false, error: friendly(e) };
   }
 }
+
+/** Undo a link to a live post (wrong match): clears media_id and puts the item back in develop. */
+export async function unlinkMedia(itemId: string): Promise<Result> {
+  await requireMember("editor");
+  if (!z.string().uuid().safeParse(itemId).success) return { ok: false, error: "invalid item" };
+  const rows = await db()`
+    update social.plan_items set media_id = null, stage = 'develop'
+    where id = ${itemId} and media_id is not null returning id`;
+  if (!rows.length) return { ok: false, error: "it isn't linked" };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

@@ -145,6 +145,9 @@ td.r,th.r{text-align:right}
 .ch{display:flex;gap:4px;align-items:center;font-size:12px;line-height:1.25;margin-top:4px;padding:4px 6px;border-radius:7px;border-left:3px solid transparent;color:inherit;text-decoration:none}
 .ch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ch.live{background:var(--soft);color:var(--mute)}
+.ch.fmt{background:light-dark(color-mix(in srgb,var(--c) 38%,var(--card)),color-mix(in srgb,var(--c) 24%,var(--card)));color:var(--ink)}
+.ch[draggable=true]{cursor:grab}
+.cell.drop{outline:2px dashed var(--rust);outline-offset:-3px;background:color-mix(in srgb,var(--rust) 8%,var(--card))}
 .more{font-size:11.5px;color:var(--mute);margin-top:3px}
 @media(max-width:700px){.cell{min-height:62px;padding:3px}.ch span{display:none}.ch{display:inline-flex;width:12px;height:12px;padding:0;margin:2px 1px 0 0;border-radius:3px}}
 .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:12px;font-size:12.5px;color:var(--mute)}
