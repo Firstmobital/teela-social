@@ -258,3 +258,8 @@ dialog label{font-size:13px;color:var(--mute);display:grid;gap:4px}
 .linkbtn.bad{color:var(--rust)}
 .skel{background:var(--soft);border-radius:16px;animation:pulse 1.2s ease-in-out infinite}
 @keyframes pulse{50%{opacity:.55}}
+/* instagram embed preview on idea cards (header cropped out, click-through to the post) */
+.igthumb{position:relative;display:block;overflow:hidden;border-radius:10px;background:var(--soft);border:1px solid var(--line)}
+.igthumb iframe{position:absolute;top:-58px;left:0;width:100%;height:calc(100% + 260px);border:0;pointer-events:none;background:#fff}
+.igthumb .igopen{position:absolute;right:8px;bottom:8px;background:rgba(17,26,44,.82);color:#e9dcc4;font-size:12.5px;padding:3px 9px;border-radius:99px}
+.plats.ideas{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}

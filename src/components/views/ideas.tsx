@@ -6,6 +6,7 @@ import { assignItem, createItem } from "@/app/(app)/planner/actions";
 import type { Item } from "@/components/planner/types";
 import { type Acc, accOf, FMT, FMTC, todayS, useToast } from "@/components/ui/kit";
 import { ItemDialog, type Draft } from "./item-dialog";
+import { IgPreview, igEmbedUrl } from "@/components/ui/ig-preview";
 
 /** Guess the format from an instagram link. */
 export function fmtFromLink(url: string): Item["format"] {
@@ -72,7 +73,7 @@ export function Ideas({ plan, accs, cur, canEdit }: { plan: Item[]; accs: Acc[];
           </div>
         </form>
       )}
-      <div className="plats">
+      <div className="plats ideas">
         {xs.length ? xs.map((p) => <IdeaCard key={p.id} p={p} accs={accs} canEdit={canEdit} onOpen={() => setDraft(p)} />)
           : <p className="empty">{q ? "no ideas match." : "no ideas yet. paste a link above."}</p>}
       </div>
@@ -95,8 +96,11 @@ function IdeaCard({ p, accs, canEdit, onOpen }: { p: Item; accs: Acc[]; canEdit:
           <span className="pill" style={{ background: `color-mix(in srgb,${c} 30%,var(--card))` }}>{p.format ?? "—"}</span>
         </div>
         <small className="muted"><span className="dot" style={{ background: accOf(accs, p.channel).c }} /> {accOf(accs, p.channel).name}{p.notes ? " · " + p.notes.slice(0, 60) : ""}</small>
+        {url && igEmbedUrl(url) && <IgPreview url={url} />}
         {url ? (
-          <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)", fontSize: 14, overflowWrap: "anywhere" }}>open ↗ <span className="muted">{shortLink(url)}</span></a>
+          <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)", fontSize: 13, overflowWrap: "anywhere" }}>
+            {igEmbedUrl(url) ? <span className="muted">{shortLink(url)}</span> : <>open ↗ <span className="muted">{shortLink(url)}</span></>}
+          </a>
         ) : <small className="muted">no link</small>}
         {canEdit && (
           <div className="inline" style={{ marginTop: 4 }}>

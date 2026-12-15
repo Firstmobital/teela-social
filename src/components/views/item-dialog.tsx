@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { createItem, deleteItem, unlinkMedia, updateItem } from "@/app/(app)/planner/actions";
 import type { Item } from "@/components/planner/types";
 import { type Acc, FMT, PIL, ST, useToast } from "@/components/ui/kit";
+import { IgPreview, igEmbedUrl } from "@/components/ui/ig-preview";
 
 export type Draft = Partial<Item> & { id?: string };
 
@@ -86,6 +87,7 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
           </span>
           {!linkOk && <span className="err" style={{ fontSize: 12.5 }}>links must start with https://</span>}
         </label>
+        {link && linkOk && igEmbedUrl(link) && <IgPreview url={link} height={260} />}
         <label>notes<textarea style={{ minHeight: 80 }} value={v.notes ?? ""} onChange={(e) => set("notes", e.target.value)} disabled={!canEdit} /></label>
         {v.media_id && (
           <p className="muted" style={{ fontSize: 13, margin: 0 }}>
