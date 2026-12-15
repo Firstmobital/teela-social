@@ -75,7 +75,10 @@ export async function loadShell(channel: string) {
 
 export type WeeklyReview = {
   week_start: string; at: string; model: string | null; error: string | null;
-  body: { first_impression: string; would_i_follow: string; working: string[]; not_working: string[]; work_on: string[]; grid: string; posts_seen?: number } | null;
+  body: {
+    first_impression: string; would_i_follow: string; working: string[]; not_working: string[]; work_on: string[]; grid: string; posts_seen?: number;
+    pro?: { verdict: string; positioning: string; brand: string[]; content: string[]; conversion: string[]; priorities: string[] };
+  } | null;
 };
 /** Latest "as a stranger" review of @teela.in (written mondays by the ig-review function). */
 export async function loadWeeklyReview(): Promise<WeeklyReview | null> {

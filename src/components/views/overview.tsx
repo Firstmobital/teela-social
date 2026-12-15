@@ -76,8 +76,6 @@ export function Overview({ posts, accs, cur, target: target0, canSetTarget, name
         </select>
       </div>
 
-      <WeeklyReview review={review} isOwner={canSetTarget} />
-
       <div className="banner">
         <div className="ic">↗</div>
         <div>
@@ -167,6 +165,8 @@ export function Overview({ posts, accs, cur, target: target0, canSetTarget, name
           </div>
         </div>
       </div>
+
+      <div style={{ marginTop: 16 }}><WeeklyReview review={review} isOwner={canSetTarget} /></div>
     </section>
   );
 }

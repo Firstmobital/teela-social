@@ -4,7 +4,8 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 // deno-lint-ignore-file no-explicit-any
 
-// ig-review: every monday (cron 'ig-review-weekly'), claude looks at @teela.in like a stranger landing on the profile:
+// ig-review: every monday (cron 'ig-review-weekly') two readers look at @teela.in: a stranger landing on the profile, and a
+// brand strategist / performance marketer. both see the same thing:
 // bio + the last 12 posts as images with captions, then the numbers behind them. Writes social.weekly_reviews.
 // Body (optional): {"dry": true} fetches everything but skips claude and writes nothing.
 // Secrets: IG_TOKEN, ANTHROPIC_API_KEY (without it the row records that the key is missing).
@@ -43,6 +44,21 @@ const SCHEMA = {
   required: ["first_impression", "would_i_follow", "working", "not_working", "work_on", "grid"],
   additionalProperties: false,
 };
+
+const PRO_SCHEMA = {
+  type: "object",
+  properties: {
+    verdict: { type: "string" },
+    positioning: { type: "string" },
+    brand: { type: "array", items: { type: "string" } },
+    content: { type: "array", items: { type: "string" } },
+    conversion: { type: "array", items: { type: "string" } },
+    priorities: { type: "array", items: { type: "string" } },
+  },
+  required: ["verdict", "positioning", "brand", "content", "conversion", "priorities"],
+  additionalProperties: false,
+};
+const PRO_SYSTEM = "you are a senior brand strategist and performance marketer who has built instagram for boutique luxury hotels (think aman, soho house, singita, shintamani). you are auditing teela, a luxury glamping resort on the edge of the aravalli hills, 45 mins from jaipur (stays: luna airstream caravans as the top category, moon domes, studio tents; rait is its fine-dining restaurant with its own identity). target guest: delhi/mumbai founders and creative directors, 28–40. intended look: dark, cinematic, editorial; voice: lowercase, dry, self-aware, opinionated. judge positioning, brand consistency, content strategy and the path from post to booking, using the numbers as evidence. be specific (name posts by date and a few caption words), be direct, prioritise by business impact, no generic advice, no flattery. never invent facts or numbers. write in lowercase.";
 
 const SYSTEM = "you review instagram profiles honestly, the way a sharp stranger would. the account is teela, a luxury glamping resort on the edge of the aravalli hills near jaipur (stays: luna airstream caravans, moon domes, studio tents; rait is its fine-dining restaurant). its target guest is a delhi/mumbai founder or creative director, 28–40. its intended look is dark, cinematic, editorial; its voice lowercase, dry, punchy. judge it against that, not against generic hotel accounts. be specific (name the post by its date and a few caption words), be blunt, no flattery, no generic social media advice. never invent facts or numbers. write in lowercase.";
 
@@ -111,27 +127,54 @@ async function run(week: string, dry = false) {
     ].join("\n"),
   });
 
+  const proAsk = {
+    type: "text",
+    text: [
+      `for context, the account's typical post over the last 90 days (${base?.n ?? 0} posts): median reach ${base?.med_reach ?? "?"}, median engagement (likes+comments+saves+shares) ${base?.med_eng ?? "?"}.`,
+      ``,
+      `write this week's professional audit:`,
+      `verdict: one blunt sentence on where the brand stands on instagram right now.`,
+      `positioning: 2–3 sentences. is it clear what teela is, who it's for and why it costs what it costs? how does it compare to how top boutique hotels position themselves?`,
+      `brand: 3–4 lines on visual identity and voice consistency (grid, covers, type, colour, captions), with specific posts.`,
+      `content: 3–4 lines on the content mix and strategy (formats, pillars, frequency, what to double down on or drop), with the evidence.`,
+      `conversion: 2–4 lines on the path from post to booking (bio, link, ctas, offers, highlights), what leaks and how to fix it.`,
+      `priorities: exactly 3 actions for this week, ranked by business impact.`,
+      `each line under 260 characters.`,
+    ].join("\n"),
+  };
   if (dry) return `dry run: ${media.length} posts, ${content.filter((c) => c.type === "image").length} images, bio ${p.biography ? "present" : "empty"}`;
   const client = new Anthropic({ apiKey: AI_KEY });
-  const res = await client.beta.messages.create({
-    model: MODEL,
-    max_tokens: 16000,
-    system: SYSTEM,
-    messages: [{ role: "user", content }],
-    output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-    ...(/^claude-(sonnet-5-5|opus-5|fable-5)/.test(MODEL) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
-  } as never);
-  const r = res as any;
-  if (r.stop_reason === "refusal") throw new Error("the model declined");
-  if (r.stop_reason === "max_tokens") throw new Error("the answer was cut off");
-  const text = (r.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("");
-  const body = JSON.parse(text);
+  const ask = async (system: string, msg: any[], schema: any) => {
+    const res = await client.beta.messages.create({
+      model: MODEL,
+      max_tokens: 16000,
+      system,
+      messages: [{ role: "user", content: msg }],
+      output_config: { effort: "medium", format: { type: "json_schema", schema } },
+      ...(/^claude-(sonnet-5-5|opus-5|fable-5)/.test(MODEL) ? { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" } : {}),
+    } as never);
+    const r = res as any;
+    if (r.stop_reason === "refusal") throw new Error("the model declined");
+    if (r.stop_reason === "max_tokens") throw new Error("the answer was cut off");
+    const text = (r.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("");
+    return { body: JSON.parse(text), model: r.model ?? MODEL };
+  };
+  // same view of the profile, two separate readers
+  const [st, pr] = await Promise.all([
+    ask(SYSTEM, content, SCHEMA),
+    ask(PRO_SYSTEM, [...content.slice(0, -1), proAsk], PRO_SCHEMA),
+  ]);
+  const body = st.body, pb = pr.body;
   for (const k of ["working", "not_working", "work_on"]) if (!Array.isArray(body[k])) throw new Error("unexpected answer shape");
+  for (const k of ["brand", "content", "conversion", "priorities"]) if (!Array.isArray(pb[k])) throw new Error("unexpected answer shape");
+  const L = (a: unknown[], n: number) => a.map(String).slice(0, n);
   const clean = {
     first_impression: String(body.first_impression ?? ""), would_i_follow: String(body.would_i_follow ?? ""), grid: String(body.grid ?? ""),
-    working: body.working.map(String).slice(0, 6), not_working: body.not_working.map(String).slice(0, 6), work_on: body.work_on.map(String).slice(0, 3),
+    working: L(body.working, 6), not_working: L(body.not_working, 6), work_on: L(body.work_on, 3),
     posts_seen: media.length,
+    pro: { verdict: String(pb.verdict ?? ""), positioning: String(pb.positioning ?? ""), brand: L(pb.brand, 5), content: L(pb.content, 5), conversion: L(pb.conversion, 5), priorities: L(pb.priorities, 3) },
   };
+  const r = { model: st.model };
   await sql`insert into social.weekly_reviews (week_start, body, model, error) values (${week}, ${sql.json(clean)}, ${r.model ?? MODEL}, null)
             on conflict (week_start) do update set body = excluded.body, model = excluded.model, error = null, created_at = now()`;
   return "ok";
