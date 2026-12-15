@@ -139,7 +139,7 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
                   </td>
                   <td data-l="days since" className="r" style={{ color: ageColor(d), fontWeight: 600 }}>{d == null ? "–" : d === 0 ? "today" : d + "d"}</td>
                   <td data-l="follow up">{c.next_follow_up ? <span style={{ color: isDue(c) ? "var(--rust)" : undefined }}>{sd(c.next_follow_up + "T06:30:00Z")}</span> : <span className="muted">–</span>}</td>
-                  <td className="r">{canEdit && <button className="linkbtn" onClick={() => setOpen(c.id)}>log contact</button>}</td>
+                  <td className="r">{canEdit && <button className="linkbtn" style={{ whiteSpace: "nowrap" }} onClick={() => setOpen(c.id)}>log contact</button>}</td>
                 </tr>
               );
             }) : <tr><td colSpan={8} className="empty">{K.length ? "nobody matches these filters" : "no one on this list yet"}</td></tr>}
