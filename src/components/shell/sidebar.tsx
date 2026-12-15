@@ -40,9 +40,6 @@ export function Sidebar({ accs, cur, counts, next, isOwner }: {
       <A href="/posts">posts</A>
       <div className="grp">strategy · content planner</div>
       <A href="/ideas" sub ct={counts.idea ?? 0}>ideas</A>
-      <A href="/research" sub ct={counts.research ?? 0}>research</A>
-      <A href="/develop" sub ct={counts.develop ?? 0}>develop</A>
-      <A href="/film" sub ct={counts.film ?? 0}>film</A>
       <A href="/calendar" sub>calendar</A>
       <A href="/trends">trends &amp; angles</A>
       <div className="upnext">
@@ -51,7 +48,7 @@ export function Sidebar({ accs, cur, counts, next, isOwner }: {
             <small>up next · {sd(parse(next.post_date))}</small>
             <b>{next.title}</b>
             <small>{accName(next.channel)} · {next.format ?? "—"} · {next.stage}</small>
-            <button style={{ marginTop: 8 }} onClick={() => router.push(`/develop?item=${next.id}`)}>open details</button>
+            <button style={{ marginTop: 8 }} onClick={() => router.push(`/calendar?item=${next.id}`)}>open details</button>
           </>
         ) : (
           <><small>up next</small><b>nothing dated yet</b></>

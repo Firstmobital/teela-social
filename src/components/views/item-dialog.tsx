@@ -108,26 +108,6 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
             {sure ? "tap again to delete" : "delete"}
           </button>
           <div>
-            {canEdit && (
-              <button type="button" disabled={pending}
-                onClick={() => {
-                  if ((v.stage ?? "idea") === "idea") setV((x) => ({ ...x, stage: "develop" }));
-                  const go = (id: string) => router.push(`/develop?item=${id}`);
-                  if ((v.stage ?? "idea") === "idea") {
-                    start(async () => {
-                      if (!linkOk) return toast("links must start with https://");
-                      const f = { ...fields(), stage: "develop" as const };
-                      const r = isNew ? await createItem({ ...f, link: link || undefined })
-                        : await updateItem(v.id!, { ...f, brief: { ...(v.brief as object ?? {}), link } });
-                      ref.current?.close();
-                      router.refresh();
-                      if (r.ok) go(isNew ? (r as { id: string }).id : v.id!);
-                    });
-                  } else save(go);
-                }}>
-                open in develop
-              </button>
-            )}
             <button type="button" onClick={() => ref.current?.close()}>cancel</button>
             {canEdit && <button className="pri" type="submit" disabled={pending}>save</button>}
           </div>
