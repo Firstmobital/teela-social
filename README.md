@@ -50,7 +50,7 @@ app's migrations live in the same database's history, so don't run `supabase db 
    the service role key from Vault at run time and **does nothing until that secret exists**. Create it once:
    `select vault.create_secret('<service role key>', 'social_ig_sync_key');`
 
-4. `…_social_own_auth.sql`: own password login (members get id + password hash; social's foreign keys move off
+4. `…_social_own_auth.sql` (applied 2026-12-15): own password login (members get id + password hash; social's foreign keys move off
    `auth.users`; session signing secret).
 
 After applying, regenerate types: `npm run gen:types`.
