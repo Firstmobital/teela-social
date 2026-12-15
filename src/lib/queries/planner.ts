@@ -60,6 +60,13 @@ export async function loadLinkSuggestions(channel: string): Promise<LinkSuggesti
     join social.media m on m.ig_id = a.ig_id
       and (m.ts at time zone 'Asia/Kolkata')::date = p.post_date
       and coalesce(m.product_type, '') <> 'STORY'
+      -- only suggest a post of the planned format
+      and case p.format
+            when 'carousel' then m.media_type = 'CAROUSEL_ALBUM'
+            when 'reel'     then m.media_type = 'VIDEO' or m.product_type = 'REELS'
+            when 'static'   then m.media_type = 'IMAGE'
+            else false
+          end
     where p.stage = 'scheduled' and p.media_id is null
       and not exists (select 1 from social.plan_items x where x.media_id = m.id)
       and (${ch}::text is null or p.channel = ${ch})
