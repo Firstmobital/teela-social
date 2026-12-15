@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addContact, deleteContact, logContact, updateContact } from "@/app/(app)/outreach/actions";
-import { type Contact, OUT_CHANNEL, OUT_STATUS } from "@/lib/outreach";
+import { type Contact, BANDS, OUT_CHANNEL, OUT_STATUS, followersNum, outletsOf } from "@/lib/outreach";
 import { sd, todayS, useToast } from "@/components/ui/kit";
 
 type Kind = Contact["kind"];
@@ -15,6 +15,11 @@ const STATUS_C: Record<string, string> = {
 };
 const tierOf = (c: Contact) => (c.kind === "press" ? c.priority : c.tier) ?? "";
 
+const bandOf = (c: Contact) => {
+  const n = followersNum(c.followers);
+  return n == null ? "unknown" : BANDS.find(([, lo, hi]) => n >= lo && n < hi)![0];
+};
+
 export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; canEdit: boolean; isOwner: boolean }) {
   const router = useRouter();
   const toast = useToast();
@@ -23,6 +28,8 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [tier, setTier] = useState("");
+  const [outlet, setOutlet] = useState("");
+  const [band, setBand] = useState("");
   const [view, setView] = useState<"" | "due" | "stale">("");
   const [sort, setSort] = useState<"days" | "name" | "tier" | "recent">("tier");
   const [shown, setShown] = useState(60);
@@ -35,12 +42,17 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
 
   const K = contacts.filter((c) => c.kind === kind);
   const tiers = [...new Set(K.map(tierOf).filter(Boolean))].sort();
+  const outletCount = new Map<string, number>();
+  K.forEach((c) => outletsOf(c).forEach((o) => outletCount.set(o, (outletCount.get(o) ?? 0) + 1)));
+  const outlets = [...outletCount].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const bandCount = (b: string) => K.filter((c) => bandOf(c) === b).length;
   const isDue = (c: Contact) => !!c.next_follow_up && c.next_follow_up <= today && !["connected", "visited", "posted", "not interested"].includes(c.status);
   const isStale = (c: Contact) => ["texted", "replied"].includes(c.status) && (daysSince(c.last_contacted_on) ?? 0) > 14;
 
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     const r = K.filter((c) => (!status || c.status === status) && (!tier || tierOf(c) === tier)
+      && (!outlet || outletsOf(c).includes(outlet)) && (!band || bandOf(c) === band)
       && (view !== "due" || isDue(c)) && (view !== "stale" || isStale(c))
       && (!s || [c.name, c.handle, c.outlet, c.role, c.city, c.focus, c.beat, c.manager].some((x) => x?.toLowerCase().includes(s))));
     const d = (c: Contact) => daysSince(c.last_contacted_on);
@@ -49,7 +61,7 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
         : sort === "tier" ? (tierOf(a) ? 0 : 1) - (tierOf(b) ? 0 : 1) || tierOf(a).localeCompare(tierOf(b)) || a.name.localeCompare(b.name)
           : sort === "recent" ? (b.last_contacted_on ?? "").localeCompare(a.last_contacted_on ?? "")
             : (d(b) ?? -1) - (d(a) ?? -1));
-  }, [K, q, status, tier, view, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [K, q, status, tier, outlet, band, view, sort]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const count = (f: (c: Contact) => boolean) => K.filter(f).length;
   const stats: [string, number, string, (() => void)?, boolean?][] = [
@@ -73,7 +85,7 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
           <div className="seg" role="tablist">
             {(["influencer", "press"] as Kind[]).map((k) => (
               <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? "on" : ""}
-                onClick={() => { setKind(k); setTier(""); setStatus(""); setView(""); setShown(60); }}>
+                onClick={() => { setKind(k); setTier(""); setOutlet(""); setBand(""); setStatus(""); setView(""); setShown(60); }}>
                 {k === "press" ? "press" : "influencers"} <span className="muted" style={{ fontSize: 12 }}>{contacts.filter((c) => c.kind === k).length}</span>
               </button>
             ))}
@@ -94,6 +106,16 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
         <select value={status} onChange={(e) => { setStatus(e.target.value); setView(""); }} style={{ width: "auto" }} aria-label="status">
           <option value="">any status</option>{OUT_STATUS.map((s) => <option key={s}>{s}</option>)}
         </select>
+        {kind === "press" ? (
+          <select value={outlet} onChange={(e) => { setOutlet(e.target.value); setShown(60); }} style={{ width: "auto" }} aria-label="publication">
+            <option value="">every publication</option>{outlets.map(([o, n]) => <option key={o} value={o}>{o} ({n})</option>)}
+          </select>
+        ) : (
+          <select value={band} onChange={(e) => { setBand(e.target.value); setShown(60); }} style={{ width: "auto" }} aria-label="followers">
+            <option value="">any follower count</option>
+            {[...BANDS.map(([b]) => b), "unknown"].map((b) => <option key={b} value={b}>{b === "unknown" ? "followers unknown" : b} ({bandCount(b)})</option>)}
+          </select>
+        )}
         <select value={tier} onChange={(e) => setTier(e.target.value)} style={{ width: "auto" }} aria-label={kind === "press" ? "priority" : "tier"}>
           <option value="">{kind === "press" ? "any priority" : "any tier"}</option>{tiers.map((t) => <option key={t}>{t}</option>)}
         </select>
@@ -101,7 +123,7 @@ export function Outreach({ contacts, canEdit, isOwner }: { contacts: Contact[]; 
           <option value="tier">{kind === "press" ? "priority" : "tier"}</option><option value="days">longest since contact</option>
           <option value="recent">contacted most recently</option><option value="name">name</option>
         </select>
-        {(view || status || tier || q) && <button className="linkbtn" onClick={() => { setView(""); setStatus(""); setTier(""); setQ(""); }}>clear</button>}
+        {(view || status || tier || outlet || band || q) && <button className="linkbtn" onClick={() => { setView(""); setStatus(""); setTier(""); setOutlet(""); setBand(""); setQ(""); }}>clear</button>}
       </div>
 
       <div className="card scroll">
