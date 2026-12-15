@@ -27,6 +27,7 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
   const [pending, start] = useTransition();
   const [cat, setCat] = useState<string>("");
   const [days, setDays] = useState(90);
+  const [srcTab, setSrcTab] = useState<"inspo" | "watched" | "tags" | "all">("inspo");
   const [shown, setShown] = useState(12);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [tagIn, setTagIn] = useState(""), [tagCat, setTagCat] = useState<string>("hospitality");
@@ -38,7 +39,11 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
   const ins = data.insight;
   // instagram's "top" list for a hashtag is all-time, so default to recent posts
   const cutoff = Date.now() - days * 864e5;
-  const niche = data.niche.filter((p) => (!cat || p.category === cat) && (days === 0 || (p.ts && Date.parse(p.ts) >= cutoff)));
+  const inspo = new Map(data.watch.filter((w) => w.inspired.length).map((w) => [w.username, w.inspired]));
+  const ofTab = (p: (typeof data.niche)[number]) =>
+    srcTab === "all" ? true : srcTab === "tags" ? p.kind === "tag"
+      : srcTab === "inspo" ? p.kind === "watch" && inspo.has(p.username ?? "") : p.kind === "watch" && !inspo.has(p.username ?? "");
+  const niche = data.niche.filter((p) => ofTab(p) && (!cat || p.category === cat) && (days === 0 || (p.ts && Date.parse(p.ts) >= cutoff)));
 
   // our own captions: words, and how our posts using each tracked tag did
   const P = posts.filter((p) => cur === "all" || p.acct === cur);
@@ -47,6 +52,18 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
   const words = Object.entries(m).filter(([, v]) => v.length >= 2).map(([w, v]) => ({ w, n: v.length, a: v.reduce((s, x) => s + x, 0) / v.length }))
     .sort((a, b) => b.a - a.a).slice(0, 10);
   const mx = Math.max(...words.map((r) => r.a), 1);
+
+  const WatchRow = ({ w }: { w: Data["watch"][number] }) => (
+    <div className="setrow">
+      <span>
+        <a href={`https://www.instagram.com/${w.username}/`} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>@{w.username}</a>{" "}
+        <small className="muted">· {w.category}{w.followers ? ` · ${fN(w.followers)} followers` : ""}{w.posts ? ` · ${w.posts} posts` : ""}</small>
+        {w.inspired.length > 0 && <><br /><small className="muted">inspired: {w.inspired.map((i) => i.title + (i.date ? ` (${sd(i.date + "T06:30:00Z")})` : "")).join(" · ")}</small></>}
+        {w.last_error && <><br /><small className="err" style={{ fontSize: 12 }}>{/business|creator|account|not found|cannot be found/i.test(w.last_error) ? "instagram won't share this account (personal or private?): " : ""}{w.last_error}</small></>}
+      </span>
+      {canEdit && <button className="linkbtn bad" disabled={pending} onClick={() => act(() => removeWatch(w.username))}>remove</button>}
+    </div>
+  );
 
   return (
     <section>
@@ -88,8 +105,18 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="vh" style={{ marginBottom: 10 }}>
           <div><h3 style={{ margin: 0 }}>top posts in our niche</h3>
-            <p className="muted" style={{ fontSize: 13, margin: "2px 0 0" }}>instagram&apos;s top posts for your hashtags (its list is all-time, so filter by when they were posted), plus posts from accounts you watch. ranked by likes + comments.</p></div>
+            <p className="muted" style={{ fontSize: 13, margin: "2px 0 0" }}>
+              {srcTab === "inspo" ? "recent posts from the accounts behind the references in our calendar and ideas."
+                : srcTab === "watched" ? "recent posts from the hotels and places we watch."
+                : srcTab === "tags" ? "instagram's top posts for our hashtags (its list is all-time, so filter by when they were posted)."
+                : "everything: inspiration, watched accounts and hashtags."} ranked by likes + comments.
+            </p></div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <div className="seg">
+              {([["inspo", "inspiration"], ["watched", "hotels & places we watch"], ["tags", "hashtags"], ["all", "all"]] as const).map(([k, l]) => (
+                <button key={k} className={srcTab === k ? "on" : ""} onClick={() => { setSrcTab(k); setShown(12); }}>{l}</button>
+              ))}
+            </div>
             <select value={days} onChange={(e) => { setDays(+e.target.value); setShown(12); }} style={{ width: "auto" }} aria-label="posted within">
               <option value={30}>posted in the last 30 days</option><option value={90}>last 90 days</option><option value={365}>last year</option><option value={0}>any time</option>
             </select>
@@ -106,7 +133,10 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
                   {p.link && igEmbedUrl(p.link) ? <IgPreview url={p.link} height={260} /> : null}
                   <b style={{ fontWeight: 500, fontSize: 14, lineHeight: 1.3 }}>{p.title}</b>
                   <small className="muted">{fN(p.likes)} likes · {fN(p.comments)} comments · {p.category}{p.ts ? " · " + sd(p.ts) : ""}</small>
-                  <small className="muted" style={{ overflowWrap: "anywhere" }}>{p.src}</small>
+                  <small className="muted" style={{ overflowWrap: "anywhere" }}>
+                    {p.username ? <a href={`https://www.instagram.com/${p.username}/`} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>{p.src}</a> : p.src}
+                    {p.username && inspo.has(p.username) && <> · inspired: {inspo.get(p.username)!.slice(0, 2).map((i) => i.title).join(", ")}{inspo.get(p.username)!.length > 2 ? "…" : ""}</>}
+                  </small>
                   {canEdit && p.link && (
                     <button disabled={pending || added.has(p.id)} style={{ justifySelf: "start", minHeight: 34, fontSize: 13 }}
                       onClick={() => start(async () => {
@@ -121,7 +151,9 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
             </div>
             {niche.length > shown && <button style={{ marginTop: 12 }} onClick={() => setShown((n) => n + 12)}>show more</button>}
           </>
-        ) : <p className="empty">{data.niche.length ? "nothing in this period. try a longer one." : "no niche posts yet. they arrive with the morning refresh."}</p>}
+        ) : <p className="empty">{
+          srcTab === "inspo" && !inspo.size ? "no inspiration accounts yet. add \"inspired by @account\" to ideas or calendar items."
+            : data.niche.length ? "nothing here for this period. try a longer one, or another tab." : "no niche posts yet. they arrive with the morning refresh."}</p>}
       </div>
 
       <div className="two" style={{ alignItems: "start" }}>
@@ -160,19 +192,18 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
         </div>
 
         <div style={{ display: "grid", gap: 16 }}>
-          {/* ---- watched accounts ---- */}
+          {/* ---- who we're inspired by + other watched accounts ---- */}
           <div className="card">
-            <h3>accounts we watch</h3>
-            {data.watch.length ? data.watch.map((w) => (
-              <div key={w.username} className="setrow">
-                <span>
-                  <a href={`https://www.instagram.com/${w.username}/`} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>@{w.username}</a>{" "}
-                  <small className="muted">· {w.category}{w.followers ? ` · ${fN(w.followers)} followers` : ""}{w.posts ? ` · ${w.posts} posts` : ""}</small>
-                  {w.last_error && <><br /><small className="err" style={{ fontSize: 12 }}>{w.last_error}</small></>}
-                </span>
-                {canEdit && <button className="linkbtn bad" disabled={pending} onClick={() => act(() => removeWatch(w.username))}>remove</button>}
-              </div>
-            )) : <p className="empty">no accounts yet.</p>}
+            <h3>who we&apos;re inspired by</h3>
+            <p className="muted" style={{ fontSize: 13, margin: "-4px 0 8px" }}>accounts behind the references in our calendar and ideas.</p>
+            {data.watch.filter((w) => w.inspired.length).length ? data.watch.filter((w) => w.inspired.length)
+              .sort((a, b) => b.inspired.length - a.inspired.length).map((w) => <WatchRow key={w.username} w={w} />)
+              : <p className="empty">none yet. add &ldquo;inspired by @account&rdquo; on an idea or calendar item.</p>}
+          </div>
+          <div className="card">
+            <h3>hotels &amp; places we watch</h3>
+            {data.watch.filter((w) => !w.inspired.length).length ? data.watch.filter((w) => !w.inspired.length).map((w) => <WatchRow key={w.username} w={w} />)
+              : <p className="empty">no other accounts yet.</p>}
             {canEdit && (
               <form className="inline" style={{ marginTop: 10 }} onSubmit={(e) => { e.preventDefault(); if (userIn.trim()) act(() => addWatch(userIn, userCat), () => setUserIn("")); }}>
                 <input value={userIn} onChange={(e) => setUserIn(e.target.value)} placeholder="username or profile link" aria-label="instagram username" />
@@ -180,7 +211,7 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
                 <button disabled={pending}>watch</button>
               </form>
             )}
-            <p className="muted" style={{ fontSize: 12.5, margin: "8px 0 0" }}>business or creator accounts only: that&apos;s all instagram shares.</p>
+            <p className="muted" style={{ fontSize: 12.5, margin: "8px 0 0" }}>business or creator accounts only: that&apos;s all instagram shares. personal accounts show an error.</p>
           </div>
 
           {/* ---- our words ---- */}

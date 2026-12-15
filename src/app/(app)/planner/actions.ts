@@ -13,6 +13,15 @@ const text = (max: number) => z.string().max(max).nullable();
 const Shot = z.object({ text: z.string().max(500), done: z.boolean() });
 // reference link (an instagram post/reel you liked): http(s) only
 const Link = z.string().trim().max(500).refine((v) => v === "" || /^https?:\/\/\S+$/i.test(v), "links must start with https://");
+// the instagram account a reference came from ("inspired by"): username, @username or a profile link
+const Author = z.string().trim().toLowerCase()
+  .transform((v) => v.replace(/^https?:\/\/(www\.)?instagram\.com\//, "").replace(/[/?].*$/, "").replace(/^@/, ""))
+  .refine((v) => v === "" || /^[a-z0-9._]{1,30}$/.test(v), "use the instagram username, like tajhotels");
+
+/** Make sure an account we're inspired by is on the trends watch list. */
+async function watchAuthor(author: string | undefined | null) {
+  if (author) await db()`insert into social.watch_accounts (username, category) values (${author}, 'hospitality') on conflict (username) do nothing`;
+}
 
 const Patch = z
   .object({
@@ -25,7 +34,7 @@ const Patch = z
     film_date: day,
     notes: text(20000),
     research: text(50000),
-    brief: z.object({ goal: z.string().max(2000).optional(), audience: z.string().max(2000).optional(), notes: z.string().max(5000).optional(), link: Link.optional() }),
+    brief: z.object({ goal: z.string().max(2000).optional(), audience: z.string().max(2000).optional(), notes: z.string().max(5000).optional(), link: Link.optional(), author: Author.optional() }),
     hooks: z.array(z.string().max(500)).max(50),
     hook: text(1000),
     script: text(20000),
@@ -49,7 +58,7 @@ export async function updateItem(id: string, patch: PlanPatch): Promise<Result<{
   await requireMember("editor");
   const parsed = Patch.safeParse(patch);
   if (!z.string().uuid().safeParse(id).success || !parsed.success)
-    return { ok: false, error: parsed.success ? "invalid item" : parsed.error.issues[0]?.message === "links must start with https://" ? "links must start with https://" : "invalid change" };
+    return { ok: false, error: parsed.success ? "invalid item" : ["links must start with https://", "use the instagram username, like tajhotels"].includes(parsed.error.issues[0]?.message ?? "") ? parsed.error.issues[0].message : "invalid change" };
   const sql = db();
   const p = parsed.data as Record<string, unknown>;
   const keys = Object.keys(p);
@@ -62,6 +71,7 @@ export async function updateItem(id: string, patch: PlanPatch): Promise<Result<{
     const rows = await sql<{ updated_at: Date }[]>`
       update social.plan_items set ${sql(values, keys)} where id = ${id} returning updated_at`;
     if (!rows.length) return { ok: false, error: "item not found" };
+    await watchAuthor((parsed.data.brief as { author?: string } | undefined)?.author);
     // no revalidatePath here: this runs on every autosave. Callers that change
     // structure (stage, dates) call router.refresh() themselves.
     return { ok: true, updated_at: rows[0].updated_at.toISOString() };
@@ -78,20 +88,25 @@ const New = z.object({
   stage: z.enum(STAGES as [string, ...string[]]).optional(),
   post_date: day.optional(),
   link: Link.optional(),
+  author: Author.optional(),
   notes: z.string().max(20000).nullable().optional(),
 });
 
 export async function createItem(input: z.infer<typeof New>): Promise<Result<{ id: string }>> {
   const v = await requireMember("editor");
   const parsed = New.safeParse(input);
-  if (!parsed.success) return { ok: false, error: parsed.error.issues.find((i) => i.path[0] === "link") ? "links must start with https://" : "needs a title and a channel" };
+  if (!parsed.success) {
+    const issue = parsed.error.issues.find((i) => i.path[0] === "link" || i.path[0] === "author");
+    return { ok: false, error: issue ? issue.message : "needs a title and a channel" };
+  }
   const d = parsed.data;
-  const brief = db().json(d.link ? { link: d.link } : {});
+  const brief = db().json({ ...(d.link ? { link: d.link } : {}), ...(d.author ? { author: d.author } : {}) });
   try {
     const rows = await db()<{ id: string }[]>`
       insert into social.plan_items (title, channel, format, pillar, stage, post_date, notes, brief, created_by)
       values (${d.title}, ${d.channel}, ${d.format ?? null}, ${d.pillar ?? null}, ${d.stage ?? "idea"}, ${d.post_date ?? null}, ${d.notes ?? null}, ${brief}, ${v.userId})
       returning id`;
+    await watchAuthor(d.author);
     revalidatePath("/", "layout");
     return { ok: true, id: rows[0].id };
   } catch (e) {

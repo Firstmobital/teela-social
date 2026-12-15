@@ -45,7 +45,7 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
       if (!linkOk) return toast("links must start with https://");
       const f = fields();
       if (isNew) {
-        const r = await createItem({ title: f.title, channel: f.channel, format: f.format, pillar: f.pillar, stage: f.stage, post_date: f.post_date, notes: f.notes, link: link || undefined });
+        const r = await createItem({ title: f.title, channel: f.channel, format: f.format, pillar: f.pillar, stage: f.stage, post_date: f.post_date, notes: f.notes, link: link || undefined, author: (v.brief?.author ?? "").trim() || undefined });
         if (!r.ok) return toast(r.error);
         if (f.film_date) await updateItem(r.id, { film_date: f.film_date });
         ref.current?.close();
@@ -86,6 +86,10 @@ export function ItemDialog({ draft, accs, canEdit, onClose }: { draft: Draft | n
             {link && linkOk && <a href={link} target="_blank" rel="noopener noreferrer" style={{ alignSelf: "center", color: "var(--rust)", whiteSpace: "nowrap", fontSize: 14 }}>open ↗</a>}
           </span>
           {!linkOk && <span className="err" style={{ fontSize: 12.5 }}>links must start with https://</span>}
+        </label>
+        <label>inspired by
+          <input placeholder="@account whose post this is (optional)" value={v.brief?.author ?? ""} disabled={!canEdit}
+            onChange={(e) => setV((x) => ({ ...x, brief: { ...(x.brief ?? {}), author: e.target.value } }))} />
         </label>
         {link && linkOk && igEmbedUrl(link) && <IgPreview url={link} height={260} />}
         <label>notes<textarea style={{ minHeight: 80 }} value={v.notes ?? ""} onChange={(e) => set("notes", e.target.value)} disabled={!canEdit} /></label>

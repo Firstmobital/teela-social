@@ -22,6 +22,7 @@ export function Ideas({ plan, accs, cur, canEdit }: { plan: Item[]; accs: Acc[];
   const q = (useSearchParams().get("q") ?? "").trim().toLowerCase();
   const [link, setLink] = useState("");
   const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
   const [acc, setAcc] = useState(cur === "all" ? accs[0]?.id ?? "teela" : cur);
   const [fmt, setFmt] = useState<string>("");
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -43,10 +44,10 @@ export function Ideas({ plan, accs, cur, canEdit }: { plan: Item[]; accs: Acc[];
     start(async () => {
       const r = await createItem({
         title: title.trim() || (url ? `${f} idea · ${shortLink(url).split("/").pop()}` : "untitled"),
-        channel: acc, format: f, stage: "idea", link: url || undefined,
+        channel: acc, format: f, stage: "idea", link: url || undefined, author: author.trim() || undefined,
       });
       if (!r.ok) return toast(r.error);
-      setLink(""); setTitle(""); setFmt("");
+      setLink(""); setTitle(""); setFmt(""); setAuthor("");
       toast("added to ideas");
       router.refresh();
     });
@@ -54,7 +55,7 @@ export function Ideas({ plan, accs, cur, canEdit }: { plan: Item[]; accs: Acc[];
 
   return (
     <section>
-      <div className="vh"><div><h1>ideas</h1><p>saw a reel you liked? paste the link here, then put it on the calendar when you&apos;re ready.</p></div></div>
+      <div className="vh"><div><h1>ideas</h1><p>saw a reel you liked? paste the link (and whose it is), then put it on the calendar when you&apos;re ready. accounts you&apos;re inspired by show up in trends.</p></div></div>
       {canEdit && (
         <form className="card" onSubmit={add} style={{ display: "grid", gap: 8, marginBottom: 16 }}>
           <div className="qa" style={{ margin: 0 }}>
@@ -63,6 +64,7 @@ export function Ideas({ plan, accs, cur, canEdit }: { plan: Item[]; accs: Acc[];
           </div>
           <div className="inline">
             <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="what's the idea? (optional)" aria-label="idea title" />
+            <input value={author} onChange={(e) => setAuthor(e.target.value)} placeholder="inspired by @account (optional)" aria-label="inspired by account" style={{ flex: "0 1 220px" }} />
             <select value={acc} onChange={(e) => setAcc(e.target.value)} aria-label="account" style={{ flex: "0 0 auto" }}>
               {accs.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
@@ -95,7 +97,7 @@ function IdeaCard({ p, accs, canEdit, onOpen }: { p: Item; accs: Acc[]; canEdit:
           <b onClick={onOpen} style={{ cursor: "pointer", fontWeight: 600, lineHeight: 1.3 }}>{p.title}</b>
           <span className="pill" style={{ background: `color-mix(in srgb,${c} 30%,var(--card))` }}>{p.format ?? "—"}</span>
         </div>
-        <small className="muted"><span className="dot" style={{ background: accOf(accs, p.channel).c }} /> {accOf(accs, p.channel).name}{p.notes ? " · " + p.notes.slice(0, 60) : ""}</small>
+        <small className="muted"><span className="dot" style={{ background: accOf(accs, p.channel).c }} /> {accOf(accs, p.channel).name}{p.brief?.author ? <> · inspired by <a href={`https://www.instagram.com/${p.brief.author}/`} target="_blank" rel="noopener noreferrer" style={{ color: "inherit" }}>@{p.brief.author}</a></> : ""}{p.notes ? " · " + p.notes.slice(0, 60) : ""}</small>
         {url && igEmbedUrl(url) && <IgPreview url={url} />}
         {url ? (
           <a href={url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--rust)", fontSize: 13, overflowWrap: "anywhere" }}>

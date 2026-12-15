@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import postgres from "npm:postgres@3.4.5";
 import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
+// deno-lint-ignore-file no-explicit-any
 
 // ig-trends: runs every morning (cron 'ig-trends-daily').
 //  1. top posts for each tracked hashtag  -> social.hashtag_media (one snapshot per day)
@@ -8,6 +9,8 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
 //  3. one AI read: what's working for us and what isn't -> social.daily_insights
 // Secrets: IG_TOKEN (same as ig-sync). ANTHROPIC_API_KEY optional: without it step 3 is skipped and noted.
 // Body (optional): {"skip_ai": true} | {"only_ai": true}
+// "Who we're inspired by": the app stores the account behind each reference link as plan_items.brief.author
+// and adds it to watch_accounts (instagram's oEmbed author lookup needs Meta app review, so it's entered by hand).
 
 const G = "https://graph.facebook.com/v22.0";
 const TOKEN = Deno.env.get("IG_TOKEN") ?? "";
@@ -25,7 +28,6 @@ async function g(path: string, params: Record<string, string> = {}) {
   return j;
 }
 const istDay = () => new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 10);
-const eng = (m: { likes?: number | null; comments?: number | null }) => (m.likes ?? 0) + (m.comments ?? 0);
 
 async function hashtags(ig: string, day: string) {
   const tags = await sql<{ id: string; tag: string; ig_hashtag_id: string | null }[]>`
@@ -41,13 +43,13 @@ async function hashtags(ig: string, day: string) {
         await sql`update social.tracked_tags set ig_hashtag_id = ${hid} where id = ${t.id}`;
       }
       const r = await g(`/${hid}/top_media`, { user_id: ig, fields: "id,caption,media_type,like_count,comments_count,permalink,timestamp", limit: "30" });
-      for (const m of r.data ?? []) {
-        await sql`
-          insert into social.hashtag_media (tag_id, day, media_id, caption, media_type, ts, permalink, likes, comments)
-          values (${t.id}, ${day}, ${m.id}, ${(m.caption ?? "").slice(0, 2000)}, ${m.media_type ?? null}, ${m.timestamp ?? null},
-                  ${m.permalink ?? null}, ${m.like_count ?? null}, ${m.comments_count ?? null})
-          on conflict (tag_id, day, media_id) do update set likes = excluded.likes, comments = excluded.comments`;
-      }
+      const rows = (r.data ?? []).map((m: any) => ({
+        tag_id: t.id, day, media_id: m.id, caption: (m.caption ?? "").slice(0, 2000), media_type: m.media_type ?? null,
+        ts: m.timestamp ?? null, permalink: m.permalink ?? null, likes: m.like_count ?? null, comments: m.comments_count ?? null,
+      }));
+      if (rows.length) await sql`
+        insert into social.hashtag_media ${sql(rows)}
+        on conflict (tag_id, day, media_id) do update set likes = excluded.likes, comments = excluded.comments`;
       await sql`update social.tracked_tags set last_error = null where id = ${t.id}`;
       done.push(`#${t.tag}: ${(r.data ?? []).length}`);
     } catch (e) {
@@ -65,13 +67,13 @@ async function watched(ig: string) {
     try {
       const r = await g(`/${ig}`, { fields: `business_discovery.username(${a.username}){followers_count,media.limit(25){id,caption,media_type,like_count,comments_count,permalink,timestamp}}` });
       const bd = r.business_discovery ?? {};
-      for (const m of bd.media?.data ?? []) {
-        await sql`
-          insert into social.niche_media (id, username, caption, media_type, ts, permalink, likes, comments, fetched_at)
-          values (${m.id}, ${a.username}, ${(m.caption ?? "").slice(0, 2000)}, ${m.media_type ?? null}, ${m.timestamp ?? null},
-                  ${m.permalink ?? null}, ${m.like_count ?? null}, ${m.comments_count ?? null}, now())
-          on conflict (id) do update set likes = excluded.likes, comments = excluded.comments, fetched_at = now()`;
-      }
+      const rows = (bd.media?.data ?? []).map((m: any) => ({
+        id: m.id, username: a.username, caption: (m.caption ?? "").slice(0, 2000), media_type: m.media_type ?? null,
+        ts: m.timestamp ?? null, permalink: m.permalink ?? null, likes: m.like_count ?? null, comments: m.comments_count ?? null,
+      }));
+      if (rows.length) await sql`
+        insert into social.niche_media ${sql(rows)}
+        on conflict (id) do update set likes = excluded.likes, comments = excluded.comments, fetched_at = now()`;
       await sql`update social.watch_accounts set followers = ${bd.followers_count ?? null}, last_error = null, last_fetched_at = now() where username = ${a.username}`;
       done.push(`@${a.username}: ${(bd.media?.data ?? []).length}`);
     } catch (e) {
