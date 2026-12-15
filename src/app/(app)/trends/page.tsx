@@ -1,16 +1,13 @@
 import { requireMember, can } from "@/lib/auth";
-import { db } from "@/lib/db/sql";
 import { getChannelFilter } from "@/lib/channels";
 import { loadLive } from "@/lib/queries/app-data";
+import { loadTrends } from "@/lib/queries/trends";
 import { Trends } from "@/components/views/trends";
 
-export const metadata = { title: "trends & angles · Social command center" };
+export const metadata = { title: "trends · Social command center" };
 
 export default async function Page() {
   const viewer = await requireMember("viewer");
-  const [posts, cur, tags] = await Promise.all([
-    loadLive(180), getChannelFilter(),
-    db()<{ id: string; tag: string }[]>`select id, tag from social.tracked_tags order by tag`,
-  ]);
-  return <Trends posts={posts} cur={cur} tags={tags} canEdit={can(viewer, "editor")} />;
+  const [posts, cur, data] = await Promise.all([loadLive(180), getChannelFilter(), loadTrends()]);
+  return <Trends posts={posts} cur={cur} data={data} canEdit={can(viewer, "editor")} isOwner={can(viewer, "owner")} />;
 }

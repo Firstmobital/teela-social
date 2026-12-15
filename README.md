@@ -48,6 +48,8 @@ app's migrations live in the same database's history, so don't run `supabase db 
 
 4. `…_social_own_auth.sql` (applied 2026-12-15): own password login (members get id + password hash; social's foreign keys move off
    `auth.users`; session signing secret).
+5. `…_social_trends.sql` (applied 2026-12-15): hashtag categories + id cache, hashtag_media, watch_accounts, niche_media, daily_insights.
+6. `…_social_trends_cron.sql` (applied 2026-12-15): `ig-trends-daily` at 02:07 UTC.
 
 After applying, regenerate types: `npm run gen:types`.
 
@@ -71,7 +73,17 @@ role and initial password, and can reset passwords there; everyone should change
    The **not posted** box lists past-dated items that didn't go out: move them (any date, or *next month*),
    mark them posted (e.g. stories, which instagram doesn't keep for the sync), or send them back to ideas.
 
-There is no AI in the app (removed 2026-12-15). `social.ai_runs` is left in place, unused.
+## Trends (refreshed every morning)
+
+`supabase/functions/ig-trends` runs daily at 07:37 IST (cron `ig-trends-daily`, migration 6):
+- top 30 posts for each tracked hashtag (`social.hashtag_media`, one snapshot a day). Instagram allows ~30 unique
+  hashtag lookups per 7 days, so tracking is capped at 25; each hashtag's id is cached after the first lookup.
+- recent posts of watched business/creator accounts (`social.niche_media`, instagram business discovery).
+- one Claude call that writes "what's working / what's not / niche / hashtags / try next" (`social.daily_insights`).
+  Needs `ANTHROPIC_API_KEY` (with credit) in **Supabase → Edge Functions → Secrets**; optional `ANTHROPIC_MODEL`
+  (default `claude-sonnet-5-5`). About one call a day. Without the key the rest still updates.
+
+The web app itself has no AI. `social.ai_runs` is left in place, unused.
 
 ## Instagram sync
 
