@@ -26,6 +26,7 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
   const toast = useToast();
   const [pending, start] = useTransition();
   const [cat, setCat] = useState<string>("");
+  const [days, setDays] = useState(90);
   const [shown, setShown] = useState(12);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [tagIn, setTagIn] = useState(""), [tagCat, setTagCat] = useState<string>("hospitality");
@@ -35,7 +36,9 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
     start(async () => { const r = await fn(); if (r.ok) { if (r.message) toast(r.message); after?.(); router.refresh(); } else toast(r.error ?? "failed"); });
 
   const ins = data.insight;
-  const niche = data.niche.filter((p) => !cat || p.category === cat);
+  // instagram's "top" list for a hashtag is all-time, so default to recent posts
+  const cutoff = Date.now() - days * 864e5;
+  const niche = data.niche.filter((p) => (!cat || p.category === cat) && (days === 0 || (p.ts && Date.parse(p.ts) >= cutoff)));
 
   // our own captions: words, and how our posts using each tracked tag did
   const P = posts.filter((p) => cur === "all" || p.acct === cur);
@@ -85,10 +88,15 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="vh" style={{ marginBottom: 10 }}>
           <div><h3 style={{ margin: 0 }}>top posts in our niche</h3>
-            <p className="muted" style={{ fontSize: 13, margin: "2px 0 0" }}>today&apos;s top posts for your hashtags, plus recent posts from accounts you watch. ranked by likes + comments.</p></div>
-          <select value={cat} onChange={(e) => { setCat(e.target.value); setShown(12); }} style={{ width: "auto" }} aria-label="category">
-            <option value="">all categories</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}
-          </select>
+            <p className="muted" style={{ fontSize: 13, margin: "2px 0 0" }}>instagram&apos;s top posts for your hashtags (its list is all-time, so filter by when they were posted), plus posts from accounts you watch. ranked by likes + comments.</p></div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <select value={days} onChange={(e) => { setDays(+e.target.value); setShown(12); }} style={{ width: "auto" }} aria-label="posted within">
+              <option value={30}>posted in the last 30 days</option><option value={90}>last 90 days</option><option value={365}>last year</option><option value={0}>any time</option>
+            </select>
+            <select value={cat} onChange={(e) => { setCat(e.target.value); setShown(12); }} style={{ width: "auto" }} aria-label="category">
+              <option value="">all categories</option>{CATEGORIES.map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </div>
         </div>
         {niche.length ? (
           <>
@@ -113,17 +121,17 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
             </div>
             {niche.length > shown && <button style={{ marginTop: 12 }} onClick={() => setShown((n) => n + 12)}>show more</button>}
           </>
-        ) : <p className="empty">no niche posts yet. they arrive with the morning refresh.</p>}
+        ) : <p className="empty">{data.niche.length ? "nothing in this period. try a longer one." : "no niche posts yet. they arrive with the morning refresh."}</p>}
       </div>
 
       <div className="two" style={{ alignItems: "start" }}>
         {/* ---- hashtags ---- */}
         <div className="card">
           <h3>hashtags</h3>
-          <p className="muted" style={{ fontSize: 13, margin: "-4px 0 10px" }}>median likes + comments of each hashtag&apos;s top posts today, vs a week ago, and how your own posts using it did.</p>
+          <p className="muted" style={{ fontSize: 13, margin: "-4px 0 10px" }}>how strong each hashtag&apos;s top posts are (median likes + comments of instagram&apos;s top list), vs a week ago, and how your own posts using it did.</p>
           <div className="scroll">
             <table className="stack">
-              <thead><tr><th>hashtag</th><th className="r">top posts today</th><th className="r">vs week ago</th><th className="r">your posts</th><th /></tr></thead>
+              <thead><tr><th>hashtag</th><th className="r">top posts</th><th className="r">vs week ago</th><th className="r">your posts</th><th /></tr></thead>
               <tbody>
                 {data.tags.length ? data.tags.map((t) => {
                   const used = P.filter((p) => tagsOf(p.caption).includes(t.tag));
@@ -131,7 +139,7 @@ export function Trends({ posts, cur, data, canEdit, isOwner }: { posts: LivePost
                   return (
                     <tr key={t.id}>
                       <td data-l="hashtag">#{t.tag} <small className="muted">· {t.category}</small>{t.last_error && <><br /><small className="err" style={{ fontSize: 12 }}>{t.last_error}</small></>}</td>
-                      <td data-l="top posts today" className="r">{t.today != null ? fN(t.today) : "–"}</td>
+                      <td data-l="top posts" className="r">{t.today != null ? fN(t.today) : "–"}</td>
                       <td data-l="vs week ago" className="r" style={{ color: d == null ? undefined : d >= 0 ? "#5f9e8a" : "var(--rust)" }}>{d == null ? "–" : (d >= 0 ? "↑ " : "↓ ") + Math.abs(Math.round(d * 100)) + "%"}</td>
                       <td data-l="your posts" className="r">{used.length ? `${used.length} · ${fN(used.reduce((s, p) => s + p.eng, 0) / used.length)} avg` : "–"}</td>
                       <td className="r">{canEdit && <button className="linkbtn bad" disabled={pending} onClick={() => act(() => removeTag(t.id))} aria-label={`stop tracking ${t.tag}`}>remove</button>}</td>

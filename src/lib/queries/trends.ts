@@ -39,7 +39,7 @@ export async function loadTrends() {
         ts: p.ts ? new Date(p.ts).toISOString() : null, title: first.length > 90 ? first.slice(0, 88) + "…" : first || "untitled post" };
     })
     .sort((a, b) => (b.likes ?? 0) + (b.comments ?? 0) - ((a.likes ?? 0) + (a.comments ?? 0)))
-    .slice(0, 60);
+    .slice(0, 300);
 
   const watch = await sql<(Omit<Watch, "last_fetched_at"> & { last_fetched_at: Date | null })[]>`
     select w.username, w.category, w.followers, w.last_error, w.last_fetched_at,
