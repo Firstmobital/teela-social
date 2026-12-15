@@ -8,7 +8,7 @@ import Anthropic from "npm:@anthropic-ai/sdk@1.20.0";
 //  2. recent posts of watched accounts   -> social.niche_media   (instagram business discovery)
 //  3. one AI read: what's working for us and what isn't -> social.daily_insights
 // Secrets: IG_TOKEN (same as ig-sync). ANTHROPIC_API_KEY optional: without it step 3 is skipped and noted.
-// Body (optional): {"skip_ai": true} | {"only_ai": true}
+// Body (optional): {"skip_ai": true} | {"only_ai": true} | {"part": "watch" | "tags"}
 // "Who we're inspired by": the app stores the account behind each reference link as plan_items.brief.author
 // and adds it to watch_accounts (instagram's oEmbed author lookup needs Meta app review, so it's entered by hand).
 
@@ -17,7 +17,7 @@ const TOKEN = Deno.env.get("IG_TOKEN") ?? "";
 const AI_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const MODEL = Deno.env.get("ANTHROPIC_MODEL") || "claude-sonnet-5-5";
 const MAX_TAGS = 25; // instagram allows 30 unique hashtag searches per 7 days
-const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 1 });
+const sql = postgres(Deno.env.get("SUPABASE_DB_URL")!, { prepare: false, max: 4 });
 
 async function g(path: string, params: Record<string, string> = {}) {
   const u = new URL(G + path);
@@ -29,11 +29,20 @@ async function g(path: string, params: Record<string, string> = {}) {
 }
 const istDay = () => new Date(Date.now() + 330 * 60e3).toISOString().slice(0, 10);
 
+/** Run fn over items, `limit` at a time (instagram calls are slow; one-by-one blew the 150s function limit). */
+async function pool<T>(items: T[], limit: number, fn: (t: T) => Promise<string>): Promise<string[]> {
+  const out: string[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) { const i = next++; out[i] = await fn(items[i]); }
+  }));
+  return out;
+}
+
 async function hashtags(ig: string, day: string) {
   const tags = await sql<{ id: string; tag: string; ig_hashtag_id: string | null }[]>`
     select id, tag, ig_hashtag_id from social.tracked_tags order by tag limit ${MAX_TAGS}`;
-  const done: string[] = [];
-  for (const t of tags) {
+  return pool(tags, 4, async (t) => {
     try {
       let hid = t.ig_hashtag_id;
       if (!hid) {
@@ -51,19 +60,17 @@ async function hashtags(ig: string, day: string) {
         insert into social.hashtag_media ${sql(rows)}
         on conflict (tag_id, day, media_id) do update set likes = excluded.likes, comments = excluded.comments`;
       await sql`update social.tracked_tags set last_error = null where id = ${t.id}`;
-      done.push(`#${t.tag}: ${(r.data ?? []).length}`);
+      return `#${t.tag}: ${(r.data ?? []).length}`;
     } catch (e) {
       await sql`update social.tracked_tags set last_error = ${String((e as Error).message).slice(0, 300)} where id = ${t.id}`;
-      done.push(`#${t.tag}: error`);
+      return `#${t.tag}: error`;
     }
-  }
-  return done;
+  });
 }
 
 async function watched(ig: string) {
   const accts = await sql<{ username: string }[]>`select username from social.watch_accounts order by username`;
-  const done: string[] = [];
-  for (const a of accts) {
+  return pool(accts, 4, async (a) => {
     try {
       const r = await g(`/${ig}`, { fields: `business_discovery.username(${a.username}){followers_count,media.limit(25){id,caption,media_type,like_count,comments_count,permalink,timestamp}}` });
       const bd = r.business_discovery ?? {};
@@ -75,13 +82,12 @@ async function watched(ig: string) {
         insert into social.niche_media ${sql(rows)}
         on conflict (id) do update set likes = excluded.likes, comments = excluded.comments, fetched_at = now()`;
       await sql`update social.watch_accounts set followers = ${bd.followers_count ?? null}, last_error = null, last_fetched_at = now() where username = ${a.username}`;
-      done.push(`@${a.username}: ${(bd.media?.data ?? []).length}`);
+      return `@${a.username}: ${(bd.media?.data ?? []).length}`;
     } catch (e) {
       await sql`update social.watch_accounts set last_error = ${String((e as Error).message).slice(0, 300)} where username = ${a.username}`;
-      done.push(`@${a.username}: error`);
+      return `@${a.username}: error`;
     }
-  }
-  return done;
+  });
 }
 
 const BRAND = "teela is a luxury glamping resort on the edge of the aravalli hills, 45 mins from jaipur. stays: luna (airstream caravans, top category), moon domes, studio tents. rait is its fine-dining restaurant. no tv, no reception desk, no buffets, only local staff. target guest: delhi/mumbai founders and creative directors, 28–40. voice: lowercase, casual, dry, self-aware, punchy. never invent facts, numbers, prices, awards or dates.";
@@ -184,8 +190,8 @@ Deno.serve(async (req) => {
   const day = istDay();
   const out: Record<string, unknown> = { day };
   if (!opts.only_ai) {
-    out.hashtags = await hashtags(acct.ig_id, day);
-    out.watched = await watched(acct.ig_id);
+    if (opts.part !== "tags") out.watched = await watched(acct.ig_id);
+    if (opts.part !== "watch") out.hashtags = await hashtags(acct.ig_id, day);
   }
   if (!opts.skip_ai) out.ai = await aiRead(day);
   return Response.json({ ok: true, ...out });
