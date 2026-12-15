@@ -32,7 +32,7 @@ export function WeeklyReview({ review, isOwner }: { review: R | null; isOwner: b
         <div>
           <h3 style={{ margin: 0 }}>@teela.in, seen by a stranger</h3>
           <span style={{ color: "#9aa1b5", fontSize: 13 }}>
-            {review ? `week of ${sd(review.week_start + "T06:30:00Z")} · written by claude${b?.posts_seen ? ` after looking at the bio and last ${b.posts_seen} posts` : ""}` : "every monday morning"}
+            {review?.body ? `week of ${sd(review.week_start + "T06:30:00Z")} · written by claude${b?.posts_seen ? ` after looking at the bio and last ${b.posts_seen} posts` : ""}` : "every monday morning"}
           </span>
         </div>
         {isOwner && <button className="ai" disabled={pending} onClick={run}>{pending ? "starting…" : "review now"}</button>}
