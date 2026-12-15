@@ -9,7 +9,7 @@ export default async function NoAccess({ searchParams }: { searchParams: Promise
         <p className="text-sm text-ink-2">
           {need
             ? `this needs ${need} access. ask the owner to change your role.`
-            : "this is a private workspace and your email isn't on the list. ask the owner to add you."}
+            : "you need a login for this workspace. ask the owner to add you."}
         </p>
         <form action="/auth/signout" method="post">
           <button className="text-sm text-ink-3 underline underline-offset-4">sign out</button>

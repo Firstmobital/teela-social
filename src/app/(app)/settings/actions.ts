@@ -4,6 +4,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireMember } from "@/lib/auth";
 import { db } from "@/lib/db/sql";
+import { hashPassword, passwordOk, PASSWORD_RULE, verifyPassword } from "@/lib/password";
+import { startSession } from "@/lib/session";
 
 type R = { ok: true; message?: string } | { ok: false; error: string };
 const Role = z.enum(["owner", "editor", "viewer"]);
@@ -11,15 +13,41 @@ const Email = z.string().trim().toLowerCase().email();
 const done = (message?: string): R => { revalidatePath("/settings"); return { ok: true, message }; };
 
 // ---- members ---------------------------------------------------------------
-export async function addMember(email: string, role: string): Promise<R> {
+export async function addMember(email: string, role: string, password: string): Promise<R> {
   const me = await requireMember("owner");
   const e = Email.safeParse(email), r = Role.safeParse(role);
   if (!e.success || !r.success) return { ok: false, error: "needs a valid email and role" };
+  if (!passwordOk(password)) return { ok: false, error: `password: ${PASSWORD_RULE}` };
+  const hash = await hashPassword(password);
   const rows = await db()`
-    insert into social.members (email, role, invited_by) values (${e.data}, ${r.data}, ${me.userId})
+    insert into social.members (email, role, invited_by, password_hash) values (${e.data}, ${r.data}, ${me.userId}, ${hash})
     on conflict (email) do nothing returning email`;
   if (!rows.length) return { ok: false, error: "already a member" };
-  return done(`added. they sign in at /login with ${e.data}`);
+  return done(`added. they sign in at /login with ${e.data} and the password you set; ask them to change it.`);
+}
+
+/** Owner sets a new password for someone else (ends their sessions). */
+export async function resetPassword(email: string, password: string): Promise<R> {
+  const me = await requireMember("owner");
+  const e = Email.safeParse(email);
+  if (!e.success) return { ok: false, error: "invalid" };
+  if (e.data === me.email) return { ok: false, error: "use “change my password” for your own" };
+  if (!passwordOk(password)) return { ok: false, error: `password: ${PASSWORD_RULE}` };
+  const rows = await db()`update social.members set password_hash = ${await hashPassword(password)} where email = ${e.data} returning email`;
+  if (!rows.length) return { ok: false, error: "no such member" };
+  return done("password reset. their other sessions are signed out.");
+}
+
+/** Any signed-in member changes their own password (keeps this session, ends the others). */
+export async function changeMyPassword(current: string, next: string): Promise<R> {
+  const me = await requireMember("viewer");
+  if (!passwordOk(next)) return { ok: false, error: `new password: ${PASSWORD_RULE}` };
+  const [row] = await db()<{ password_hash: string | null }[]>`select password_hash from social.members where id = ${me.userId}`;
+  if (!(await verifyPassword(current, row?.password_hash ?? null))) return { ok: false, error: "current password is wrong" };
+  const hash = await hashPassword(next);
+  await db()`update social.members set password_hash = ${hash} where id = ${me.userId}`;
+  await startSession(me.userId, hash);
+  return { ok: true, message: "password changed. other devices are signed out." };
 }
 
 async function ownersExcept(email: string) {

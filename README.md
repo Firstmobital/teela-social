@@ -10,22 +10,24 @@ Next.js 15 (App Router, server components + server actions) · Tailwind 4 · Sup
 - `social` is **not exposed through PostgREST**. RLS is on with no policies, and `anon` / `authenticated` have no grants.
 - The app talks to Postgres **directly, server-side only** (`src/lib/db/sql.ts`, `SUPABASE_DB_URL`), after
   `requireMember()` has checked the signed-in user's role in `social.members`.
-- Supabase Auth (email magic link) is only used for sessions. Only emails in `social.members` get a link.
+- **Login is the app's own email + password**, not Supabase Auth. Passwords are scrypt-hashed in
+  `social.members.password_hash`; the session is an HMAC-signed, httpOnly cookie (30 days) whose key lives in
+  `social.settings.session_secret`. Every request re-checks the member, so removing someone or changing their password
+  takes effect on their next page load. Why not Supabase Auth: the resort staff app in the same project treats every
+  Supabase Auth user as staff, so social logins must not be Supabase Auth users.
 - Roles: **viewer** read only · **editor** planner writes + AI · **owner** everything, including members and settings.
 
 ## Environment variables
 
 | var | where | what |
 |---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | public | `https://rojobzfyoxxdnbwkdchq.supabase.co` |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | anon key (auth only, it has no access to `social`) |
+| `NEXT_PUBLIC_SUPABASE_URL` | public | `https://rojobzfyoxxdnbwkdchq.supabase.co` (used to call ig-sync) |
 | `SUPABASE_DB_URL` | **server** | Supavisor **transaction** pooler URL, port 6543 (dashboard → Connect) |
-| `SUPABASE_SERVICE_ROLE_KEY` | **server** | inviting members (auth admin) and "run sync now" |
+| `SUPABASE_SERVICE_ROLE_KEY` | **server** | only for "run sync now" when the Vault key isn't set |
 | `ANTHROPIC_API_KEY` | **server** | AI features |
 | `ANTHROPIC_MODEL` | server | default `claude-sonnet-5-5` |
 | `ANTHROPIC_EFFORT` | server | `low` / `medium` (default) / `high`: thinking depth vs speed and cost |
 | `AI_RATE_LIMIT_PER_HOUR` | server | default 30 per user |
-| `NEXT_PUBLIC_SITE_URL` | public | deployed URL, used for the magic-link redirect |
 
 Never prefix a server variable with `NEXT_PUBLIC_`.
 
@@ -48,27 +50,22 @@ app's migrations live in the same database's history, so don't run `supabase db 
    the service role key from Vault at run time and **does nothing until that secret exists**. Create it once:
    `select vault.create_secret('<service role key>', 'social_ig_sync_key');`
 
+4. `…_social_own_auth.sql`: own password login (members get id + password hash; social's foreign keys move off
+   `auth.users`; session signing secret).
+
 After applying, regenerate types: `npm run gen:types`.
 
-## Add yourself as owner (once)
+## Members
 
-Run in the Supabase SQL editor:
-
-```sql
-insert into social.members (email, role) values ('owner@example.com', 'owner');
-```
-
-Then sign in at `/login` with that email. Later members are added from **settings** (owner only), or with the same insert
-and `role` `editor` / `viewer`.
+The first owner was created when migration 4 was applied. Owners add people in **settings → members** with an email,
+role and initial password, and can reset passwords there; everyone should change theirs under **my password**.
 
 ## Deploy to Vercel
 
 1. New project → import `firstmobital/teela-social`. Framework preset: Next.js (detected), root directory: default.
 2. Add the env vars above (Production + Preview). Mark `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_DB_URL` and
    `ANTHROPIC_API_KEY` as Sensitive.
-3. Supabase → Authentication → URL configuration: set the site URL to the production domain and add
-   `https://<your-domain>/**` and `https://teela-social-*.vercel.app/**` (previews) to the redirect URLs.
-4. Deploy.
+3. Deploy.
 
 ## AI
 

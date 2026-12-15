@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { addChannel, addKeyDate, addMember, deleteChannel, removeKeyDate, removeMember, runSyncNow, saveChannel, setRole } from "@/app/(app)/settings/actions";
+import { addChannel, addKeyDate, addMember, changeMyPassword, deleteChannel, removeKeyDate, removeMember, resetPassword, runSyncNow, saveChannel, setRole } from "@/app/(app)/settings/actions";
 
 const inp = "rounded-md border border-line bg-surface px-2.5 py-1 text-sm outline-none focus:border-accent";
 type R = { ok: true; message?: string } | { ok: false; error: string };
@@ -23,6 +23,8 @@ function useAct() {
 
 export function MemberRow({ email, role, joined, me }: { email: string; role: string; joined: boolean; me: boolean }) {
   const { pending, act, note } = useAct();
+  const [reset, setReset] = useState(false);
+  const [pw, setPw] = useState("");
   return (
     <li className="py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -31,9 +33,16 @@ export function MemberRow({ email, role, joined, me }: { email: string; role: st
           <select aria-label={`role for ${email}`} className={inp} value={role} disabled={pending} onChange={(e) => act(() => setRole(email, e.target.value))}>
             <option value="owner">owner</option><option value="editor">editor</option><option value="viewer">viewer</option>
           </select>
+          {!me && <button disabled={pending} className="text-xs text-ink-3 hover:text-ink" onClick={() => setReset((x) => !x)}>reset password</button>}
           {!me && <button disabled={pending} className="text-xs text-ink-3 hover:text-bad" onClick={() => confirm(`remove ${email}?`) && act(() => removeMember(email))}>remove</button>}
         </span>
       </div>
+      {reset && (
+        <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); act(() => resetPassword(email, pw), () => { setPw(""); setReset(false); }); }}>
+          <input type="password" autoComplete="new-password" placeholder="new password (10+ characters)" aria-label={`new password for ${email}`} className={`${inp} flex-1`} value={pw} onChange={(e) => setPw(e.target.value)} />
+          <button disabled={pending || pw.length < 10} className="rounded-md border border-line px-3 text-sm hover:bg-surface-3 disabled:opacity-50">set</button>
+        </form>
+      )}
       {note}
     </li>
   );
@@ -42,11 +51,13 @@ export function MemberRow({ email, role, joined, me }: { email: string; role: st
 export function AddMember() {
   const [email, setEmail] = useState("");
   const [role, setRoleV] = useState("editor");
+  const [pw, setPw] = useState("");
   const { pending, act, note } = useAct();
   return (
-    <form onSubmit={(e) => { e.preventDefault(); act(() => addMember(email, role), () => setEmail("")); }}>
+    <form onSubmit={(e) => { e.preventDefault(); act(() => addMember(email, role, pw), () => { setEmail(""); setPw(""); }); }}>
       <div className="flex flex-wrap gap-2">
         <input type="email" required placeholder="name@example.com" aria-label="email" className={`${inp} min-w-56 flex-1`} value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input type="password" required minLength={10} autoComplete="new-password" placeholder="initial password" aria-label="initial password" className={`${inp} w-44`} value={pw} onChange={(e) => setPw(e.target.value)} />
         <select aria-label="role" className={inp} value={role} onChange={(e) => setRoleV(e.target.value)}>
           <option value="editor">editor</option><option value="viewer">viewer</option><option value="owner">owner</option>
         </select>
@@ -130,5 +141,21 @@ export function SyncNow() {
       </button>
       {note}
     </div>
+  );
+}
+
+export function ChangeMyPassword() {
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const { pending, act, note } = useAct();
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); act(() => changeMyPassword(cur, next), () => { setCur(""); setNext(""); }); }}>
+      <div className="flex flex-wrap gap-2">
+        <input type="password" required autoComplete="current-password" placeholder="current password" aria-label="current password" className={`${inp} w-48`} value={cur} onChange={(e) => setCur(e.target.value)} />
+        <input type="password" required minLength={10} autoComplete="new-password" placeholder="new password (10+ characters)" aria-label="new password" className={`${inp} w-60`} value={next} onChange={(e) => setNext(e.target.value)} />
+        <button disabled={pending} className="rounded-md bg-accent px-3 text-sm font-medium text-black disabled:opacity-50">change</button>
+      </div>
+      {note}
+    </form>
   );
 }

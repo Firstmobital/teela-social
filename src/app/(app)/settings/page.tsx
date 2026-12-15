@@ -4,7 +4,7 @@ import { getChannels } from "@/lib/channels";
 import { showDateTime, ago, today } from "@/lib/time";
 import { Card } from "@/components/overview/bits";
 import { TargetEditor } from "@/components/overview/target-editor";
-import { AddChannel, AddMember, ChannelRow, KeyDates, MemberRow, SyncNow } from "@/components/settings/forms";
+import { AddChannel, AddMember, ChangeMyPassword, ChannelRow, KeyDates, MemberRow, SyncNow } from "@/components/settings/forms";
 
 export const metadata = { title: "settings · teela social" };
 export const maxDuration = 300; // the direct-call fallback of "run sync now" can take a while
@@ -13,7 +13,7 @@ export default async function Settings() {
   const me = await requireMember("owner");
   const sql = db();
   const [members, dates, settings, logs, channels, cron, vault] = await Promise.all([
-    sql<{ email: string; role: string; user_id: string | null }[]>`select email, role, user_id from social.members order by role = 'owner' desc, role, email`,
+    sql<{ email: string; role: string; last_login_at: Date | null }[]>`select email, role, last_login_at from social.members order by role = 'owner' desc, role, email`,
     sql<{ id: string; date: string; label: string }[]>`select id, date::text as date, label from social.key_dates where date >= ${today()}::date - 30 order by date`,
     sql<{ weekly_target: number }[]>`select weekly_target from social.settings limit 1`,
     sql<{ id: number; at: Date; ok: boolean; message: string | null }[]>`select id, at, ok, message from social.sync_log order by at desc limit 10`,
@@ -32,10 +32,15 @@ export default async function Settings() {
 
       <Card title="members">
         <ul className="mb-4 divide-y divide-line">
-          {members.map((m) => <MemberRow key={m.email} email={m.email} role={m.role} joined={!!m.user_id} me={m.email === me.email} />)}
+          {members.map((m) => <MemberRow key={m.email} email={m.email} role={m.role} joined={!!m.last_login_at} me={m.email === me.email} />)}
         </ul>
         <AddMember />
-        <p className="mt-3 text-xs text-ink-3">viewer: read only · editor: planner + ai · owner: everything here. new members sign in at /login with their email; only listed emails get a link.</p>
+        <p className="mt-3 text-xs text-ink-3">viewer: read only · editor: planner + ai · owner: everything here. you set an initial password; they sign in at /login and should change it.</p>
+      </Card>
+
+      <Card title="my password">
+        <ChangeMyPassword />
+        <p className="mt-2 text-xs text-ink-3">changing it signs out your other devices.</p>
       </Card>
 
       <Card title="instagram sync">

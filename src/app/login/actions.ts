@@ -1,33 +1,31 @@
 "use server";
 
 import { z } from "zod";
+import { redirect } from "next/navigation";
 import { db } from "@/lib/db/sql";
-import { supabaseAuth } from "@/lib/supabase/server";
-import { headers } from "next/headers";
+import { verifyPassword } from "@/lib/password";
+import { startSession } from "@/lib/session";
 
-export type LoginState = { status: "idle" | "sent" | "no-access" | "error"; message?: string };
+export type LoginState = { error?: string };
 
-const Email = z.string().trim().toLowerCase().email();
+const Input = z.object({ email: z.string().trim().toLowerCase().email(), password: z.string().min(1).max(200) });
+const WRONG = "wrong email or password";
 
-export async function sendMagicLink(_prev: LoginState, form: FormData): Promise<LoginState> {
-  const parsed = Email.safeParse(form.get("email"));
-  if (!parsed.success) return { status: "error", message: "that doesn't look like an email" };
-  const email = parsed.data;
+export async function signIn(_prev: LoginState, form: FormData): Promise<LoginState> {
+  const parsed = Input.safeParse({ email: form.get("email"), password: form.get("password") });
+  if (!parsed.success) return { error: WRONG };
+  const { email, password } = parsed.data;
 
-  // Allow-list first: never send a link (or create an auth user) for a non-member.
-  const rows = await db()`select 1 from social.members where email = ${email}`;
-  if (rows.length === 0) return { status: "no-access" };
-
-  const supa = await supabaseAuth();
-  // explicit site url wins; otherwise come back to wherever this was requested from (preview urls differ)
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const proto = h.get("x-forwarded-proto") ?? (host?.startsWith("localhost") ? "http" : "https");
-  const site = process.env.NEXT_PUBLIC_SITE_URL || (host ? `${proto}://${host}` : "http://localhost:3000");
-  const { error } = await supa.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: `${site}/auth/callback`, shouldCreateUser: true },
-  });
-  if (error) return { status: "error", message: error.message };
-  return { status: "sent" };
+  const rows = await db()<{ id: string; password_hash: string | null }[]>`
+    select id, password_hash from social.members where email = ${email}`;
+  const m = rows[0];
+  // same answer (and roughly the same time) whether the email exists or not
+  const ok = await verifyPassword(password, m?.password_hash ?? "scrypt$16384$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAA");
+  if (!m || !ok) {
+    await new Promise((r) => setTimeout(r, 600)); // slow down guessing
+    return { error: WRONG };
+  }
+  await db()`update social.members set last_login_at = now() where id = ${m.id}`;
+  await startSession(m.id, m.password_hash!);
+  redirect("/");
 }
