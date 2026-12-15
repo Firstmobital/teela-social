@@ -42,6 +42,7 @@ export function Sidebar({ accs, cur, counts, next, isOwner }: {
       <A href="/ideas" sub ct={counts.idea ?? 0}>ideas</A>
       <A href="/calendar" sub>calendar</A>
       <A href="/trends">trends</A>
+      <A href="/outreach">outreach</A>
       <div className="upnext">
         {next ? (
           <>
